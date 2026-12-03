@@ -51,6 +51,14 @@ REMEDIATION_HINTS = {
         "Verify the secrets and variables in .env are correct.",
         "Check Docker daemon health: systemctl status docker.",
     ),
+    "Stop services": (
+        "Check SSH reachability of the target and that Docker is installed and running there.",
+        "Confirm the deployment user can use Docker (member of the docker group).",
+    ),
+    "Verify services stopped": (
+        "List what is left with: docker ps -a --filter label=com.docker.compose.project=deployment",
+        "Remove leftovers with: docker compose --project-name deployment down --remove-orphans",
+    ),
 }
 
 
@@ -103,7 +111,7 @@ class TaskAutomationService:
         return self.context
 
     def dispatch_automation_plan(self) -> TaskExecutionResult:
-        """Run each step in order, short-circuiting on the first error or nonzero exit code.
+        """Run each deployment step in order, short-circuiting on the first error or nonzero exit code.
 
         Returns:
             Successful result listing the completed steps, or the diagnostic result of the
@@ -114,9 +122,29 @@ class TaskAutomationService:
         """
         if self.context is None:
             raise RuntimeError("initialize_execution_context must be called before dispatching the plan")
+        return self._run_plan(self._plan())
+
+    def dispatch_termination_plan(self) -> TaskExecutionResult:
+        """Stop the deployed stack on every target and confirm that no container is left.
+
+        Docker volumes are removed only when the context's prune_volumes is set.
+
+        Returns:
+            Successful result listing the completed steps, or the diagnostic result of the
+            failing step.
+
+        Raises:
+            RuntimeError: If initialize_execution_context has not been called.
+        """
+        if self.context is None:
+            raise RuntimeError("initialize_execution_context must be called before dispatching the plan")
+        return self._run_plan(self._termination_plan())
+
+    def _run_plan(self, plan: List[Tuple[str, Callable[[], CommandResult]]]) -> TaskExecutionResult:
+        """Run (step name, action) pairs in order with progress output, stopping at the first failure."""
         completed: List[str] = []
         active_services: Tuple[str, ...] = ()
-        for name, action in self._plan():
+        for name, action in plan:
             print(f"[{len(completed) + 1}] {name} ", end="", flush=True)
             stop_progress = Event()
             self._line_open = True
@@ -214,4 +242,11 @@ class TaskAutomationService:
             ("Remove orphaned containers", self.orchestrator.terminate_orphaned_workloads),
             ("Pull container images", self.orchestrator.pull_managed_images),
             ("Deploy services", self.orchestrator.deploy_service),
+        ]
+
+    def _termination_plan(self) -> List[Tuple[str, Callable[[], CommandResult]]]:
+        """Return the ordered (step name, action) pairs that take a deployment down."""
+        return [
+            ("Stop services", self.orchestrator.stop_services),
+            ("Verify services stopped", self.orchestrator.verify_services_stopped),
         ]

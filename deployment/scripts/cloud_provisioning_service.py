@@ -132,6 +132,42 @@ class CloudProvisioningService:
             result.returncode == 0, Path(approved_plan), [], result.stdout, result.stderr,
         )
 
+    def list_managed_resources(self, context: TerraformContext) -> List[str]:
+        """List the resources the selected workspace's state holds; data sources are left out.
+
+        Args:
+            context: Initialized Terraform context.
+
+        Returns:
+            Resource addresses, for example "aws_instance.node[\"all-0\"]"; empty when there is no
+            state file or the state is empty.
+
+        Raises:
+            RuntimeError: If terraform state list fails for another reason.
+        """
+        result = self._run(context, "state", "list")
+        if result.returncode != 0:
+            if "No state file was found" in result.stderr:
+                return []
+            raise RuntimeError(f"terraform state list failed: {result.stderr}")
+        addresses = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        return [address for address in addresses
+                if not address.startswith("data.") and ".data." not in address]
+
+    def destroy_infrastructure(self, context: TerraformContext) -> TerraformExecutionResult:
+        """Destroy every resource in the selected workspace, including partially created ones.
+
+        Args:
+            context: Initialized Terraform context providing the var file used by destroy.
+
+        Returns:
+            Result whose success reflects the destroy exit code.
+        """
+        result = self._run(
+            context, "destroy", "-input=false", "-auto-approve", "-no-color", f"-var-file={context.var_file}",
+        )
+        return TerraformExecutionResult(result.returncode == 0, None, [], result.stdout, result.stderr)
+
     def rollback_infrastructure(self, context: TerraformContext) -> TerraformExecutionResult:
         """Destroy resources created by a failed run so nothing is left running or billed.
 
@@ -146,19 +182,17 @@ class CloudProvisioningService:
         """
         print("Provisioning failed; destroying the created resources.", file=sys.stderr, flush=True)
         try:
-            result = self._run(
-                context, "destroy", "-input=false", "-auto-approve", f"-var-file={context.var_file}",
-            )
+            result = self.destroy_infrastructure(context)
         except OSError as error:
             print(f"Rollback could not run: {error}", file=sys.stderr)
             return TerraformExecutionResult(False, None, [], "", str(error))
-        if result.returncode == 0:
+        if result.success:
             print("Rollback complete: all created resources were destroyed.", flush=True)
         else:
             print(result.stderr, file=sys.stderr)
             print(f"Rollback FAILED. Remove leftovers manually: terraform -chdir={context.root_path} destroy "
                   f"-var-file={context.var_file}", file=sys.stderr, flush=True)
-        return TerraformExecutionResult(result.returncode == 0, None, [], result.stdout, result.stderr)
+        return result
 
     def read_infrastructure_outputs(
         self, context: TerraformContext, apply_result: TerraformExecutionResult

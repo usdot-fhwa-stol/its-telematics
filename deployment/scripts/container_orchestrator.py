@@ -450,6 +450,48 @@ class ContainerOrchestrator:
         outcome = "Failed deployment torn down." if result.success else "Could not tear down the failed deployment."
         return CommandResult(result.step, result.success, result.exit_code, outcome, result.stderr)
 
+    def stop_services(self) -> CommandResult:
+        """Stop and remove every container of the deployed stack, and its Docker volumes when pruning.
+
+        Uses the workspace's .env and compose files when they exist. Without them (for example a
+        workspace that was deleted by hand), Compose finds the containers by project name instead.
+
+        Returns:
+            CommandResult of docker compose down on every host.
+        """
+        step = "Stop services"
+        workspace = self._workspace_command_path()
+        flags = "--remove-orphans --volumes" if self.context.prune_volumes else "--remove-orphans"
+        if self.context.prune_volumes:
+            self.log("Stopping services and removing their Docker volumes (stored data is deleted)")
+        else:
+            self.log("Stopping services; Docker volumes and their data are kept")
+        command_line = (
+            f"if [ -f {workspace}/{ENV_RUNTIME_FILE} ]; then cd {workspace} && {self._compose} down {flags}; "
+            f"else docker compose --project-name {COMPOSE_PROJECT} down {flags}; fi"
+        )
+        result = self._docker_shell(command_line, step, timeout=STEP_TIMEOUT_SECONDS)
+        self._log_compose_output(result)
+        return result
+
+    def verify_services_stopped(self) -> CommandResult:
+        """Confirm that no container of the deployment project is left on any host.
+
+        Returns:
+            Successful CommandResult, or a failure listing every remaining container.
+        """
+        step = "Verify services stopped"
+        result, containers = self._project_containers()
+        if not result.success:
+            return CommandResult(step, False, result.exit_code or 1, result.stdout,
+                                 "Could not read container status:\n" + (result.stderr or result.stdout).strip())
+        if containers:
+            remaining = [f"{host}: {container.get('Names', '?')}: {container.get('Status', '')}"
+                         for host, container in containers]
+            return CommandResult(step, False, 1, "",
+                                 "Containers of the deployment are still present:\n" + "\n".join(remaining))
+        return CommandResult(step, True, 0, f"No containers of the {COMPOSE_PROJECT} project remain.")
+
     def capture_error_logs(self) -> LogTrace:
         """Capture the last N log lines from every stopped or unhealthy container.
 
