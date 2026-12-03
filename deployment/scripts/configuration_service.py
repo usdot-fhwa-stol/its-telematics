@@ -115,9 +115,57 @@ def resolve_public_key(key_path, work_dir):
     return public_key
 
 
+CLOUD_WORK_DIR = DEPLOYMENT_DIR / "targets" / "cloud"
+
+
+def terraform_context(root_path=TERRAFORM_DIR, work_dir=CLOUD_WORK_DIR, profiles=None):
+    """Return the TerraformContext whose var file and plan file live in work_dir.
+
+    Args:
+        root_path: Terraform module directory.
+        work_dir: Directory for the var file and plan file.
+        profiles: Role -> DeploymentProfile mapping the variables come from, if known.
+
+    Returns:
+        TerraformContext for the module; its files may not exist yet.
+    """
+    return TerraformContext(
+        root_path=root_path,
+        config_reference=profiles,
+        var_file=work_dir / "terraform.tfvars.json",
+        plan_file=work_dir / "infrastructure.tfplan",
+    )
+
+
+def existing_terraform_context(root_path=TERRAFORM_DIR, work_dir=CLOUD_WORK_DIR):
+    """Return the context of the last cloud deployment when its variables can still be used.
+
+    Terraform reads the public key file named in the var file even when destroying, so the var
+    file counts only while that key file exists.
+
+    Args:
+        root_path: Terraform module directory.
+        work_dir: Directory holding the var file of the last cloud deployment.
+
+    Returns:
+        Tuple of the TerraformContext and the region the var file names, or None when there is no
+        usable var file.
+    """
+    context = terraform_context(root_path, work_dir)
+    try:
+        variables = json.loads(context.var_file.read_text())
+        region = variables["region"]
+        public_key = Path(variables["public_key_path"]).expanduser()
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    if not isinstance(region, str) or not public_key.is_file():
+        return None
+    return context, region
+
+
 def generate_terraform_variables(
     profiles, region=DEFAULT_AWS_REGION, aws_profile="default",
-    root_path=TERRAFORM_DIR, work_dir=DEPLOYMENT_DIR / "targets" / "cloud",
+    root_path=TERRAFORM_DIR, work_dir=CLOUD_WORK_DIR,
 ):
     """Write the Terraform variable file from the setup.py profiles and return the TerraformContext.
 
@@ -134,12 +182,7 @@ def generate_terraform_variables(
     Raises:
         ValueError: If the public key cannot be resolved or the var file cannot be written.
     """
-    context = TerraformContext(
-        root_path=root_path,
-        config_reference=profiles,
-        var_file=work_dir / "terraform.tfvars.json",
-        plan_file=work_dir / "infrastructure.tfplan",
-    )
+    context = terraform_context(root_path, work_dir, profiles)
     variables = {
         "region": region,
         "aws_profile": aws_profile,

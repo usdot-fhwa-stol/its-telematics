@@ -213,7 +213,9 @@ class InputParameters:
         aws_access_key_id: Explicit AWS access key; empty uses the AWS profile.
         aws_secret_access_key: Explicit AWS secret key; empty uses the AWS profile.
         secret_overrides: Secret name to value, applied over the example defaults.
-        prune_volumes: Remove the stack's Docker volumes before each deployment.
+        prune_volumes: Remove the stack's Docker volumes before each deployment, or when terminating.
+        terminate: Take the deployment down (stop the stack, or destroy the cloud resources) instead.
+        assume_yes: Terminate without asking for confirmation.
         terraform_profiles: Node role to DeploymentProfile; set for the cloud target.
 
     Example:
@@ -235,6 +237,8 @@ class InputParameters:
     aws_secret_access_key: str = ""
     secret_overrides: Dict[str, str] = field(default_factory=dict)
     prune_volumes: bool = True                     # remove the stack's Docker volumes before each deployment
+    terminate: bool = False                        # take the deployment down instead of deploying
+    assume_yes: bool = False                       # skip the termination confirmation prompt
     terraform_profiles: Dict[str, DeploymentProfile] = field(default_factory=dict)  # set for the cloud target
 
 

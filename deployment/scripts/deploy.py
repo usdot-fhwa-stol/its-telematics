@@ -18,7 +18,11 @@ import time
 import urllib.error
 import urllib.request
 
-from configuration_service import generate_terraform_variables, DEFAULT_AWS_REGION
+from configuration_service import (
+    DEFAULT_AWS_REGION,
+    existing_terraform_context,
+    generate_terraform_variables,
+)
 from models import (
     ENVIRONMENT_PROD,
     ENVIRONMENTS,
@@ -39,7 +43,7 @@ from models import (
 )
 from cloud_provisioning_service import CloudProvisioningService
 from host_preparation_service import PLAYBOOK as HOST_PREPARATION_PLAYBOOK
-from inventory_synthesizer import InventorySynthesizer
+from inventory_synthesizer import DEFAULT_INVENTORY_PATHS, InventorySynthesizer
 from task_automation_service import TaskAutomationService
 
 
@@ -135,6 +139,7 @@ class ListOptionsAction(argparse.Action):
         # listing reports the defaults a run would use. Its default notices are not printed.
         with contextlib.redirect_stdout(io.StringIO()):
             validate_input_parameters(defaults)
+        defaults.volume_prune = resolve_volume_prune(defaults.volume_prune, defaults.terminate)
         options = []
         for action in parser._actions:
             if action.default is argparse.SUPPRESS:
@@ -154,6 +159,22 @@ class ListOptionsAction(argparse.Action):
                   sys.stdout, indent=2)
         print(flush=True)
         parser.exit(0)
+
+
+def resolve_volume_prune(volume_prune, terminate):
+    """Return whether Docker volumes are removed, applying the default when neither flag was given.
+
+    A deployment removes them by default so it starts with fresh data. A termination keeps them
+    by default, because they hold the stored data; --volume-prune removes them too.
+
+    Args:
+        volume_prune: True for --volume-prune, False for --no-volume-prune, None when omitted.
+        terminate: True when the run takes the deployment down.
+
+    Returns:
+        True when the stack's Docker volumes are removed.
+    """
+    return (not terminate) if volume_prune is None else volume_prune
 
 
 def read_secret_overrides_from_stdin():
@@ -231,10 +252,18 @@ def parse_input_parameters() -> InputParameters:
              "never appear on the command line; a --secret-override for the same key wins",
     )
     parser.add_argument(
-        "--volume-prune", action=argparse.BooleanOptionalAction, default=True,
+        "--volume-prune", action=argparse.BooleanOptionalAction, default=None,
         help="Remove the stack's Docker volumes before each deployment (default: enabled; "
-             "use --no-volume-prune to keep existing data)",
+             "use --no-volume-prune to keep existing data). With --terminate the default is "
+             "disabled; pass --volume-prune to delete the stored data as well",
     )
+    parser.add_argument(
+        "--terminate", action="store_true",
+        help="Take down the deployment on the target instead of deploying: localhost and remote stop "
+             "and remove the stack's containers; cloud destroys every AWS resource in the Terraform state",
+    )
+    parser.add_argument("--yes", action="store_true",
+                        help="With --terminate, skip the confirmation prompt (required without a terminal)")
     parser.add_argument("--list-options", action=ListOptionsAction,
                         help="Print the supported options, choices, defaults and help as JSON, then exit")
     arguments = parser.parse_args()
@@ -260,7 +289,9 @@ def parse_input_parameters() -> InputParameters:
         aws_access_key_id=arguments.aws_access_key_id,
         aws_secret_access_key=arguments.aws_secret_access_key,
         secret_overrides=overrides,
-        prune_volumes=arguments.volume_prune,
+        prune_volumes=resolve_volume_prune(arguments.volume_prune, arguments.terminate),
+        terminate=arguments.terminate,
+        assume_yes=arguments.yes,
     )
     return parameters
 
@@ -289,7 +320,11 @@ def validate_input_parameters(parameters: InputParameters):
         if not parameters.remote_user:
             errors.append("--remote-user is required for target remote.")
     if parameters.target == TARGET_CLOUD and not parameters.key_path:
-        errors.append("--key-path (SSH public key) is required for target cloud.")
+        if not parameters.terminate:
+            errors.append("--key-path (SSH public key) is required for target cloud.")
+        elif existing_terraform_context() is None:
+            errors.append("--key-path (SSH public key) is required to terminate target cloud when the "
+                          "Terraform variables of the last cloud deployment are missing.")
     if parameters.target == TARGET_CLOUD:
         has_key_id = bool(parameters.aws_access_key_id)
         has_secret = bool(parameters.aws_secret_access_key)
@@ -396,7 +431,9 @@ def validate_host_prerequisites(parameters: InputParameters):
         DeploymentError: Listing every missing prerequisite.
     """
     errors = []
-    if not ansible_is_usable():
+    # Destroying cloud infrastructure only needs Terraform; every other run drives Ansible.
+    needs_ansible = not (parameters.terminate and parameters.target == TARGET_CLOUD)
+    if needs_ansible and not ansible_is_usable():
         print("error: Ansible is not installed, not in PATH, or too old; installing it now.", file=sys.stderr, flush=True)
         install_ansible()
     try:
@@ -407,7 +444,7 @@ def validate_host_prerequisites(parameters: InputParameters):
     if parameters.target == TARGET_CLOUD and shutil.which("terraform") is None:
         print("error: Terraform is not installed or not in PATH; installing it now.", file=sys.stderr, flush=True)
         install_terraform()
-    if not HOST_PREPARATION_PLAYBOOK.is_file():
+    if not parameters.terminate and not HOST_PREPARATION_PLAYBOOK.is_file():
         errors.append(f"Host preparation playbook is missing: {HOST_PREPARATION_PLAYBOOK}")
 
     if parameters.target != TARGET_LOCALHOST:
@@ -687,6 +724,155 @@ def execute_deployment_pipeline(parameters: InputParameters):
     print(f"\nOpen the UI: {ui_url}", flush=True)
 
 
+def describe_termination(parameters: InputParameters):
+    """Return what a termination of the selected target removes, for the confirmation prompt."""
+    if parameters.target == TARGET_CLOUD:
+        return ("This destroys every AWS resource in the Terraform state of the last cloud deployment: "
+                "the instances with their disks and all data on them, networking, security groups, "
+                "and the key pair. This cannot be undone.")
+    where = ("this machine" if parameters.target == TARGET_LOCALHOST
+             else f"{parameters.remote_user}@{parameters.remote_io}")
+    data = ("Its Docker volumes are DELETED too, with all stored data."
+            if parameters.prune_volumes else
+            "Its Docker volumes and stored data are kept (pass --volume-prune to delete them).")
+    return f"This stops and removes every Telematics container on {where}. {data}"
+
+
+def confirm_termination(parameters: InputParameters):
+    """Ask the operator to confirm the termination unless --yes was given.
+
+    Args:
+        parameters: Validated input parameters.
+
+    Raises:
+        DeploymentError: If there is no terminal to ask on and --yes was not given (exit code 2), or
+            the operator declines (exit code 1).
+    """
+    print(describe_termination(parameters), flush=True)
+    if parameters.assume_yes:
+        return
+    if sys.stdin is None or not sys.stdin.isatty():
+        raise DeploymentError("Termination needs confirmation; rerun with --yes to confirm without a terminal.")
+    try:
+        answer = input("Terminate the deployment? [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        raise DeploymentError("Termination cancelled; nothing was changed.", 1)
+
+
+def cloud_termination_context(parameters: InputParameters):
+    """Return the Terraform context to destroy with, preferring the last cloud deployment's variables.
+
+    Reusing them keeps the region (and the rest) the state was created with; destroying in another
+    region would find no resources and leave the real ones running. The variables are regenerated
+    from --key-path and --aws-region only when that var file or its public key is missing.
+
+    Args:
+        parameters: Validated input parameters.
+
+    Returns:
+        TerraformContext whose var file exists.
+
+    Raises:
+        DeploymentError: If the variables are missing and no --key-path was given.
+    """
+    existing = existing_terraform_context()
+    if existing:
+        context, region = existing
+        print(f"Using the Terraform variables of the last cloud deployment ({context.var_file}); "
+              f"region {region}.", flush=True)
+        return context
+    if not parameters.key_path:
+        raise DeploymentError("The Terraform variables of the last cloud deployment are missing; provide --key-path.")
+    print(f"Terraform variables of the last cloud deployment not found; generating them for region "
+          f"{parameters.aws_region}.", flush=True)
+    profiles = build_terraform_profile(parameters.key_path, parameters.distributed)
+    return generate_terraform_variables(profiles, parameters.aws_region)
+
+
+def destroy_cloud_infrastructure(service: CloudProvisioningService, context):
+    """Destroy every resource in the Terraform state and print Terraform's summary line.
+
+    Raises:
+        RuntimeError: With Terraform's error output if the destroy fails.
+    """
+    print("Destroying the cloud infrastructure; this can take several minutes.", flush=True)
+    result = service.destroy_infrastructure(context)
+    if not result.success:
+        raise RuntimeError(f"terraform destroy failed: {result.stderr or result.stdout}\n"
+                           f"Some resources may remain and be billed. Retry the termination, or run: "
+                           f"terraform -chdir={context.root_path} destroy -var-file={context.var_file}")
+    summary = [line for line in result.stdout.splitlines() if "Destroy complete" in line]
+    print(summary[-1] if summary else "Destroy complete.", flush=True)
+
+
+def terminate_cloud_infrastructure(parameters: InputParameters):
+    """Destroy the cloud deployment's AWS resources and remove its now stale inventory and plan.
+
+    Args:
+        parameters: Validated input parameters.
+
+    Raises:
+        SystemExit: If any stage fails.
+    """
+    run_step("Save AWS profile", save_aws_default_profile, parameters)
+    context = run_step("Prepare Terraform variables", cloud_termination_context, parameters)
+    service = CloudProvisioningService()
+    run_step("Initialize Terraform", service.initialize_terraform, context)
+    resources = run_step("Read cloud infrastructure", service.list_managed_resources, context)
+    if not resources:
+        print("No cloud infrastructure was found in the Terraform state; nothing to destroy.", flush=True)
+        return
+    print("Resources to destroy:")
+    for resource in resources:
+        print(f"  {resource}")
+    print(flush=True)
+    run_step("Destroy cloud infrastructure", destroy_cloud_infrastructure, service, context)
+    for stale in (DEFAULT_INVENTORY_PATHS[TARGET_CLOUD], context.plan_file):
+        stale.unlink(missing_ok=True)
+    print("Cloud deployment terminated.", flush=True)
+
+
+def terminate_on_premise_services(parameters: InputParameters):
+    """Stop the stack on this machine or the remote host and confirm no container is left.
+
+    Args:
+        parameters: Validated input parameters.
+
+    Raises:
+        SystemExit: With the failing stage's exit code if any stage or step fails.
+    """
+    synthesizer = InventorySynthesizer(
+        parameters.target, parameters.remote_io, parameters.remote_user, parameters.key_path,
+    )
+    inventory = run_step("Generate inventory", synthesizer.generate_execution_inventory)
+    started = time.monotonic()
+    automation = TaskAutomationService(REPO_ROOT, prune_volumes=parameters.prune_volumes)
+    run_step("Initialize execution context", automation.initialize_execution_context,
+             synthesizer.target_profiles, inventory)
+    result = run_step("Terminate services", automation.dispatch_termination_plan)
+    summary = result.summarize(time.monotonic() - started)
+    if not result.success:
+        print(summary.to_json(), file=sys.stderr, flush=True)
+        raise SystemExit(result.exit_code)
+    print(summary.to_json(), flush=True)
+    where = "this machine" if parameters.target == TARGET_LOCALHOST else parameters.remote_io
+    print(f"\nTelematics deployment on {where} terminated.", flush=True)
+
+
+def execute_termination(parameters: InputParameters):
+    """Take down the deployment on the selected target.
+
+    Args:
+        parameters: Validated and confirmed input parameters.
+    """
+    if parameters.target == TARGET_CLOUD:
+        terminate_cloud_infrastructure(parameters)
+    else:
+        terminate_on_premise_services(parameters)
+
+
 def display_troubleshooting_hints(failed_step, exit_code):
     """Print the failed stage, original exit code, and a stage-specific remediation hint.
 
@@ -709,6 +895,13 @@ def display_troubleshooting_hints(failed_step, exit_code):
         "Execute deployment pipeline": "Review the diagnostic report and remediation hints printed above.",
         "Run automated deployment": "Review the failed pipeline step and its remediation hints above.",
         "Generate deployment configuration": "Review configuration layers, secret defaults/overrides, and file paths.",
+        "Confirm termination": "Answer y at the prompt, or pass --yes when running without a terminal.",
+        "Prepare Terraform variables": "Provide --key-path (and --aws-region) of the cloud deployment to terminate.",
+        "Initialize Terraform": "Check that terraform is installed and can reach the provider registry.",
+        "Read cloud infrastructure": "Review the Terraform state in deployment/infra/terraform/aws.",
+        "Destroy cloud infrastructure": "Review the Terraform output above and the AWS credentials and permissions, then rerun --terminate.",
+        "Terminate services": "Review the failed step and its remediation hints above.",
+        "Execute termination": "Review the error and hint printed above for the stage that failed.",
     }
     print(f"Deployment failed at step: {failed_step}", file=sys.stderr)
     print(f"Exit code: {exit_code}", file=sys.stderr)
@@ -746,9 +939,14 @@ def run_step(name, function, *args):
 
 
 def main():
-    """Parse and validate inputs, then run the deployment pipeline."""
+    """Parse and validate inputs, then run the deployment pipeline or take the deployment down."""
     parameters = run_step("Parse input parameters", parse_input_parameters)
     run_step("Validate input parameters", validate_input_parameters, parameters)
+    if parameters.terminate:
+        run_step("Confirm termination", confirm_termination, parameters)
+        run_step("Validate host prerequisites", validate_host_prerequisites, parameters)
+        run_step("Execute termination", execute_termination, parameters)
+        return
     run_step("Validate host prerequisites", validate_host_prerequisites, parameters)
     run_step("Execute deployment pipeline", execute_deployment_pipeline, parameters)
 
