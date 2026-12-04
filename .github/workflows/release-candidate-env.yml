@@ -1,0 +1,83 @@
+name: Release candidate test environment
+
+# Points a release candidate's test environment at its own Docker images.
+#
+# When a release/<x> branch is created, deployment/environment/test/.env on it
+# still names the previous release candidate. This sets it to the images
+# dockerhub.yml pushes for the branch (usdotfhwastolcandidate:<x>), commits that
+# to the branch, and rebuilds the Telematics Deploy package (deb-package.yml)
+# from the new commit so the published .deb deploys this release candidate.
+#
+# It runs on every push to release/*, but only changes anything when the file
+# does not already match, so after the first commit it is a no-op (it also puts
+# the value back if someone changes it by hand).
+
+on:
+  push:
+    branches:
+      - "release/*"
+
+permissions:
+  contents: write # push the .env commit
+  actions: write # start deb-package.yml
+
+concurrency:
+  group: release-candidate-env-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-test-env:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ${{ github.event.repository.name }}
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref }}
+      - name: Determine Docker org and tag
+        id: docker-org-and-tag
+        uses: usdot-fhwa-stol/actions/docker-org-and-tag@main
+      - name: Point the test environment at this release candidate
+        id: update
+        env:
+          DOCKER_ORG: ${{ steps.docker-org-and-tag.outputs.docker_organization }}
+          DOCKER_TAG: ${{ steps.docker-org-and-tag.outputs.docker_image_tag }}
+        run: |
+          env_file=deployment/environment/test/.env
+          if [ "${DOCKER_ORG}" != "usdotfhwastolcandidate" ] || [ -z "${DOCKER_TAG}" ]; then
+            echo "::error::Expected release candidate images for ${GITHUB_REF_NAME}, got '${DOCKER_ORG}:${DOCKER_TAG}'."
+            exit 1
+          fi
+
+          current_org=$(sed -n 's/^DOCKER_ORG=//p' "${env_file}")
+          current_tag=$(sed -n 's/^DOCKER_TAG=//p' "${env_file}")
+          if [ "${current_org}" = "${DOCKER_ORG}" ] && [ "${current_tag}" = "${DOCKER_TAG}" ]; then
+            echo "Test environment already deploys ${DOCKER_ORG}:${DOCKER_TAG}; nothing to do."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Change only these two keys so anything else in the file is kept.
+          sed -i \
+            -e "s|^DOCKER_ORG=.*|DOCKER_ORG=${DOCKER_ORG}|" \
+            -e "s|^DOCKER_TAG=.*|DOCKER_TAG=${DOCKER_TAG}|" \
+            "${env_file}"
+          if ! grep -qx "DOCKER_ORG=${DOCKER_ORG}" "${env_file}" || ! grep -qx "DOCKER_TAG=${DOCKER_TAG}" "${env_file}"; then
+            echo "::error::${env_file} needs DOCKER_ORG and DOCKER_TAG lines to update."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${env_file}"
+          git commit -m "Point test environment at release candidate ${DOCKER_TAG}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "::notice::Test environment now deploys ${DOCKER_ORG}:${DOCKER_TAG} (was ${current_org:-unset}:${current_tag:-unset})."
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+      # A push made with GITHUB_TOKEN does not start other workflows, but a
+      # workflow_dispatch does, so start the package build for the new commit.
+      - name: Rebuild the Telematics Deploy package
+        if: steps.update.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run deb-package.yml --ref "${GITHUB_REF_NAME}"
