@@ -3,14 +3,10 @@ name: Release candidate test environment
 # Points a release candidate's test environment at its own Docker images.
 #
 # When a release/<x> branch is created, deployment/environment/test/.env on it
-# still names the previous release candidate. This sets it to the images
+# still names the previous release candidate. This workflow sets it to the images
 # dockerhub.yml pushes for the branch (usdotfhwastolcandidate:<x>), commits that
 # to the branch, and rebuilds the Telematics Deploy package (deb-package.yml)
 # from the new commit so the published .deb deploys this release candidate.
-#
-# It runs on every push to release/*, but only changes anything when the file
-# does not already match, so after the first commit it is a no-op (it also puts
-# the value back if someone changes it by hand).
 
 on:
   push:
