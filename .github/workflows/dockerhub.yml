@@ -158,7 +158,7 @@ jobs:
           push: true
           sbom: true
           provenance: mode=max
-          tags: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/carma_vehicle_nats_bridge:${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
+          tags: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/ros2_nats_bridge:${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
           build-args: |
             BUILD_DATE=${{ needs.determine_docker_image_metadata.outputs.build_date }}
             VCS_REF=${{ needs.determine_docker_image_metadata.outputs.vcs_ref }}
@@ -168,7 +168,7 @@ jobs:
         with:
           command: environment
           environment: ${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
-          image: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/carma_vehicle_nats_bridge:${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
+          image: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/ros2_nats_bridge:${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
           organization: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}
 
   dockerhub-carma-cloud-bridge:

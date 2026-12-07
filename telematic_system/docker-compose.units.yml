@@ -3,7 +3,7 @@ services:
     build:
           context: ./telematic_units/ros2_bridge
           dockerfile: Dockerfile
-    image: ${DOCKER_ORG}/carma_vehicle_nats_bridge:${DOCKER_TAG}
+    image: ${DOCKER_ORG}/ros2_nats_bridge:${DOCKER_TAG}
     logging:
       options:
         max-size: "2g"
