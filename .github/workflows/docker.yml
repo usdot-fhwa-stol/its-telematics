@@ -220,7 +220,7 @@ jobs:
         uses: docker/scout-action@v1.24.0
         with:
           command: policy
-          image: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/carma_vehicle_nats_bridge:pr-${{ github.event.pull_request.number }}
+          image: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/ros2_nats_bridge:pr-${{ github.event.pull_request.number }}
           organization: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}
 
   telematic-historical-data-processing:
