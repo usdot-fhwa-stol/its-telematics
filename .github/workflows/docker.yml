@@ -184,7 +184,7 @@ jobs:
           image: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/telematics-kafka-nats-bridge:pr-${{ github.event.pull_request.number }}
           organization: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}
 
-  telematic-carma-vehicle-bridge:
+  telematic-ros2_nats_bridge:
     needs: [determine_docker_org_and_tag, changes]
     if: ${{ github.event.pull_request.base.ref == 'master' || needs.changes.outputs.ros2_bridge == 'true' }}
     runs-on: ubuntu-latest
