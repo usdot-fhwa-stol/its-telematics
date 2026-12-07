@@ -149,6 +149,26 @@ and `--key-path`.
 Before a cloud run, the app lists the AWS resources Terraform creates and
 warns that they are billed until destroyed.
 
+## Terminating a deployment (command line)
+
+The app does not terminate deployments yet. To take one down, run `deploy.py`
+with `--terminate` and the same target options the deployment used:
+
+```bash
+./deployment/scripts/deploy.py --terminate --target localhost
+./deployment/scripts/deploy.py --terminate --target remote --remote-io <host> --remote-user <user> --key-path <key>
+./deployment/scripts/deploy.py --terminate --target cloud
+```
+
+| Target | What `--terminate` does |
+| --- | --- |
+| `localhost`, `remote` | Stops and removes the stack's containers (`docker compose down`), then checks that none are left. Docker volumes are kept unless `--volume-prune` is passed, which deletes the stored data. |
+| `cloud` | Runs `terraform destroy` on every resource in the Terraform state: the instances with their disks and data, networking, and key pair. It reuses `targets/cloud/terraform.tfvars.json` from the last cloud deployment, so the region always matches; `--key-path` (and `--aws-region`) are needed only if that file is gone. |
+
+It prints what will be removed and asks for confirmation. Without a terminal
+(in scripts or CI), pass `--yes` instead; without it the script exits with
+code 2 and changes nothing.
+
 ## Connecting to a server
 
 The user enters the web UI's address (`10.0.0.5:8888` becomes
