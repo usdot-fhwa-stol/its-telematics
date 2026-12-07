@@ -335,7 +335,8 @@ def rotate_secret_artifacts(config_map, parameters):
     Every source is read before any secret file is written, so a failure leaves existing files intact.
 
     Args:
-        config_map: Configuration values; MYSQL_PASSWORD is updated in place.
+        config_map: Configuration values; MYSQL_PASSWORD and rsu_data_ingestion_influx_token
+            are updated in place.
         parameters: Validated parameters holding the <secret>_override values.
 
     Returns:
@@ -381,6 +382,15 @@ def rotate_secret_artifacts(config_map, parameters):
         raise ValueError("\nerror: ".join(errors))
 
     mysql_password = prepared_secrets["mysql_password"][0].decode("utf-8").rstrip("\r\n")
+    # InfluxDB3 reads its admin token from the secret file; the RSU service must use the same one.
+    try:
+        influx_token = json.loads(prepared_secrets["influx_admin_token"][0])["token"]
+    except (UnicodeError, ValueError, TypeError, KeyError):
+        raise ValueError(
+            "influx_admin_token must be a JSON object with a string token field."
+        ) from None
+    if not isinstance(influx_token, str):
+        raise ValueError("influx_admin_token must be a JSON object with a string token field.")
 
     secrets_dir.mkdir(parents=True, exist_ok=True)
     for secret, (contents, source) in prepared_secrets.items():
@@ -394,6 +404,7 @@ def rotate_secret_artifacts(config_map, parameters):
         print("Created an empty grafana_htpasswd.", flush=True)
 
     config_map["MYSQL_PASSWORD"] = mysql_password
+    config_map["rsu_data_ingestion_influx_token"] = influx_token
     return config_map
 
 

@@ -4,7 +4,8 @@ name: Telematics Deploy package
 # it as a build artifact (telematics-deploy-deb) on the workflow run, and
 # publishes it to the STOL apt repository (stol-apt-repository):
 #   develop       -> codename develop,     app deploys environment dev
-#   release/*     -> codename release-<x>, app deploys environment test (release candidates)
+#   release/*     -> codename release-<x>, app deploys environment test (release candidates;
+#                    release-candidate-env.yml points test/.env at usdotfhwastolcandidate:<x>)
 #   tag on master -> codename <tag>,       app deploys environment prod (releases,
 #                    also attached to the GitHub Release)
 # Other builds (PRs, other branches) are only kept as an artifact and deploy prod.
@@ -51,7 +52,16 @@ jobs:
           elif [ "${GITHUB_REF_NAME}" = "develop" ]; then
             channel=develop
           elif [[ "${GITHUB_REF_NAME}" == release/* ]]; then
-            channel=release-candidate
+            # release-candidate-env.yml points test/.env at this release
+            # candidate and starts a new build once it has; until then the
+            # .deb would deploy the previous one, so it is not published.
+            rc_tag="${GITHUB_REF_NAME#release/}"
+            env_file=deployment/environment/test/.env
+            if grep -qx "DOCKER_ORG=usdotfhwastolcandidate" "${env_file}" && grep -qx "DOCKER_TAG=${rc_tag}" "${env_file}"; then
+              channel=release-candidate
+            else
+              echo "::notice::${env_file} does not point at release candidate ${rc_tag} yet, so this .deb is only kept as a build artifact. The Release candidate test environment workflow updates it and rebuilds."
+            fi
           else
             echo "::notice::${GITHUB_REF_NAME} builds are only kept as a build artifact. Tag master to publish a release."
           fi
