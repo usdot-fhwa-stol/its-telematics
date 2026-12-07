@@ -74,6 +74,12 @@ deploys the matching environment:
 
 Other builds (pull requests, other branches) deploy `prod`.
 
+When a `release/<name>` branch is created, the `Release candidate test
+environment` workflow (`.github/workflows/release-candidate-env.yml`) sets
+`deployment/environment/test/.env` on that branch to the release candidate's
+images (`usdotfhwastolcandidate`, tag `<name>`), commits it, and rebuilds the
+package from that commit.
+
 To install from it, for example the release tagged `<tag>` on 24.04:
 
 ```bash
