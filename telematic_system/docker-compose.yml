@@ -3,3 +3,4 @@ include:
 - docker-compose.services.yml
 - docker-compose.dbs.yml
 - docker-compose.webapp.yml
+- docker-compose.v2x_analytics.yml

@@ -1,0 +1,40 @@
+services:
+  v2x_ingest:
+    build:
+      context: "./telematic_v2x_analytics"
+    container_name: v2x_ingest
+    image: ${DOCKER_ORG}/telematic_v2x_analytics:${DOCKER_TAG}
+    profiles:
+      - v2x_analytics
+    restart: always
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "1"
+    network_mode: host
+    environment:
+      - V2X_INFLUX_URL=http://${INFLUXDB3_IP}:8181
+      - V2X_INFLUX_TOKEN_FILE=/run/secrets/influx_admin_token
+      - V2X_RAW_DB=${V2X_RAW_DB:-raw_v2x_message}
+      - V2X_RAW_RETENTION=${V2X_RAW_RETENTION:-3d}
+      - V2X_INGEST_SOURCES=${V2X_INGEST_SOURCES:-s3}
+      - V2X_INGEST_MSG_TYPES=${V2X_INGEST_MSG_TYPES:-SPAT,MAP,SDSM}
+      - V2X_INGEST_POLL_INTERVAL=${V2X_INGEST_POLL_INTERVAL:-120}
+      - V2X_INGEST_WORKERS=${V2X_INGEST_WORKERS:-8}
+      - V2X_S3_BUCKET=${V2X_S3_BUCKET:-}
+      - V2X_S3_ARCHIVE=${V2X_S3_ARCHIVE:-}
+      # V2X_ names in .env, standard names here, so they don't mix with the rosbag upload's AWS_* settings
+      - AWS_DEFAULT_REGION=${V2X_S3_REGION:-us-east-1}
+      - AWS_ACCESS_KEY_ID=${V2X_AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${V2X_AWS_SECRET_ACCESS_KEY:-}
+    secrets:
+      - influx_admin_token
+    volumes:
+      - v2x_ingest_state:/state
+      - ${V2X_AWS_CONFIG_DIR:-~/.aws}:/home/app/.aws:ro
+
+secrets:
+  influx_admin_token:
+      file: ./secrets/influx_admin_token.txt
+volumes:
+  v2x_ingest_state:
