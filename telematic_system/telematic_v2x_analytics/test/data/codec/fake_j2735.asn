@@ -1,0 +1,39 @@
+-- Stand-in for the J2735 ASN.1 (SAE-licensed, not in this repo): the same MessageFrame and
+-- Part II shapes, with made-up content.
+FakeJ2735 DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+MESSAGE-ID-AND-TYPE ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX {&Type IDENTIFIED BY &id}
+
+MessageFrame ::= SEQUENCE { messageId INTEGER (0..32767), value MESSAGE-ID-AND-TYPE.&Type, ... }
+
+TestMessage00 ::= SEQUENCE {
+    count   INTEGER (0..127),
+    flags   BIT STRING (SIZE(8)),
+    id      OCTET STRING (SIZE(4)),
+    name    IA5String (SIZE(1..16)) OPTIONAL,
+    codes   SEQUENCE (SIZE(1..4)) OF INTEGER (0..65535),
+    pos     CHOICE { xy SEQUENCE { x INTEGER (-100..100), y INTEGER (-100..100) }, unknown NULL, ... },
+    ...,
+    [[ groupId OCTET STRING (SIZE(2)) OPTIONAL ]],
+    child   TestMessage00 OPTIONAL
+}
+
+-- Part II as J2735 has it: the table of ids is a parameter, and each message gives its own
+PARTII-EXT-ID-AND-TYPE ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX {&Type IDENTIFIED BY &id}
+
+PartII { PARTII-EXT-ID-AND-TYPE : Set } ::= SEQUENCE {
+    partII-Id     PARTII-EXT-ID-AND-TYPE.&id( {Set} ),
+    partII-Value  PARTII-EXT-ID-AND-TYPE.&Type( {Set}{@partII-Id} )
+}
+
+BsmPartII PARTII-EXT-ID-AND-TYPE ::= { { VehicleSafetyExtensions IDENTIFIED BY 0 } | { SpecialVehicleExtensions IDENTIFIED BY 1 }, ... }
+CcmPartII PARTII-EXT-ID-AND-TYPE ::= { { VehicleSafetyExtensions IDENTIFIED BY 0 } | { LightVehicleCCMExtensions IDENTIFIED BY 1 }, ... }
+
+BasicSafetyMessage ::= SEQUENCE { partII SEQUENCE (SIZE(1..2)) OF PartII {{ BsmPartII }} OPTIONAL, ... }
+CooperativeControlMessage ::= SEQUENCE { partII SEQUENCE (SIZE(1..2)) OF PartII {{ CcmPartII }} OPTIONAL, ... }
+
+VehicleSafetyExtensions ::= SEQUENCE { events BIT STRING (SIZE(13)) OPTIONAL }
+SpecialVehicleExtensions ::= SEQUENCE { siren BOOLEAN }
+LightVehicleCCMExtensions ::= SEQUENCE { axles INTEGER (2..12) }
+
+END

@@ -92,6 +92,11 @@ v2x_analytics/
     s3.py            S3 ingestor: polling, progress, parallel downloads, writing rows
     layouts/         one module per data source: where its files are and how to read them
       ode.py
+  codec/             J2735 decoding
+    codec.py         J2735Codec: MessageFrame hex or bytes -> plain Python data
+    convert.py       turns asn1tools' decoded values into that plain data
+    message_ids.py   which message type each messageId stands for
+    spec.py          builds and loads the compiled J2735 spec file (python -m v2x_analytics.codec)
   common/            shared by every service
     config.py        settings from the environment
     influx.py        InfluxDB 3 client and batched writer
@@ -186,6 +191,66 @@ the rest:
 | `file_tags(key)` | Which tags do the rows of this file share? |
 | `records(key, lines)` | For each record: receive time, number, message type, payload, extra fields |
 
+## J2735 codec (`v2x_analytics.codec`)
+
+Decodes J2735 (2024) MessageFrames from UPER into plain Python data, with `asn1tools`. It is a
+library used by the services that need the content of a message; the ingestor stores messages
+undecoded. It decodes every message type of the 2024 edition (message ids 18 to 50, and the test
+messages 240 to 255; the list is in `codec/message_ids.py`).
+
+```python
+from v2x_analytics.codec import J2735Codec, J2735DecodeError
+codec = J2735Codec()
+frame = codec.decode("00201e0f...")      # hex, or the bytes themselves
+```
+
+The result can be passed to `json.dumps` as it is. For the PSM in `test/data/codec/psm.hex`:
+
+```json
+{"messageId": 32,
+ "value": ["PersonalSafetyMessage",
+           {"basicType": "aPEDESTRIAN", "secMark": 54243, "msgCnt": 1, "id": "ffa2ac54",
+            "position": {"lat": 389563695, "long": -771497701, "elevation": -4096},
+            "speed": 0, "heading": 28800, "propulsion": ["human", "onFoot"],
+            "useState": [32, 9], "crossRequest": true, "crossState": true}]}
+```
+
+| ASN.1 | Decoded as | In the example |
+|---|---|---|
+| SEQUENCE | dict; OPTIONAL members that are absent are left out | `position` |
+| SEQUENCE OF | list | |
+| CHOICE | `[alternative name, value]` | `propulsion` |
+| BIT STRING | `[integer value, number of bits]` | `useState` |
+| OCTET STRING | lowercase hex | `id` |
+| ENUMERATED | its name | `basicType` |
+| open type (`MessageFrame.value`, Part II of a BSM or CCM) | `[type name, value]`; hex if its id is not listed in `message_ids.py` | `value` |
+
+- Values are as sent, in J2735 units (`lat` in 1/10 microdegree, and so on); nothing is scaled.
+- A CHOICE alternative from a newer edition than the spec file decodes as `[null, null]`.
+- Data that is not a decodable message (not hex, cut short, corrupt) raises `J2735DecodeError`, so
+  a caller can skip that message and carry on.
+- Decoding is pure Python: on real intersection data roughly 2,000 SDSM, 4,000 SPaT or 1,300 MAP
+  messages a second per core (`test/profile_codec.py`). Use one codec per worker process for more.
+
+### The J2735 spec file
+
+The J2735 ASN.1 is SAE-licensed, so it is not in this repo or in the image. Build the compiled
+spec once from your own copy of the `.asn` files, keep it outside the repo, and set
+`V2X_J2735_SPEC` to its path (default `/j2735/J2735_2024.pkl`):
+
+```bash
+python -m v2x_analytics.codec <folder with the .asn files> J2735_2024.pkl --edition 2024
+```
+
+- The folder holds the `.asn` files as SAE ships them; nothing in them needs editing.
+- The file is one line of JSON (edition, build date, `asn1tools` version, hash of the sources;
+  also in `J2735Codec().info`) followed by the spec as a Python pickle.
+- It only loads under the `asn1tools` version that built it: rebuild it when `requirements.txt`
+  changes that version.
+- Loading a pickle runs code from the file. Only use a file you built yourself, mount it
+  read-only, and set `V2X_J2735_SPEC_SHA256` to the `file_sha256` the build prints: the file is
+  then refused, before any of the pickle is read, if it has changed.
+
 ## Run
 
 ```bash
@@ -201,4 +266,8 @@ cd telematic_system/telematic_v2x_analytics
 pip install -r requirements.txt pytest
 python -m pytest
 python test/profile_ingest.py   # msg/s, download concurrency and hot spots on synthetic data
+python test/profile_codec.py <ODE sink .json.gz files>   # decode msg/s per message type; needs V2X_J2735_SPEC
 ```
+
+The codec tests use a stand-in ASN.1 module (`test/data/codec/fake_j2735.asn`); two more run on
+the real spec when `V2X_J2735_SPEC` is set.
