@@ -77,7 +77,13 @@ Other builds (pull requests, other branches) deploy `prod`.
 To install from it, for example the release tagged `<tag>` on 24.04:
 
 ```bash
-echo "deb [trusted=yes] http://s3.amazonaws.com/stol-apt-repository <tag> noble" \
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl
+# Download the STOL APT public key from the shared actions repository.
+sudo curl -fsSL https://raw.githubusercontent.com/usdot-fhwa-stol/actions/main/add-stol-apt-repository/stol-apt-repository.gpg \
+    -o /usr/share/keyrings/stol-apt-repository.gpg &&
+sudo chmod a+r /usr/share/keyrings/stol-apt-repository.gpg
+echo "deb [signed-by=/usr/share/keyrings/stol-apt-repository.gpg] https://s3.amazonaws.com/stol-apt-repository <tag> noble" \
   | sudo tee /etc/apt/sources.list.d/stol-apt-repository.list
 sudo apt update
 sudo apt install telematics-deploy
