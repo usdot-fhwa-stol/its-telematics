@@ -34,6 +34,39 @@ services:
       - v2x_ingest_state:/state
       - ${V2X_AWS_CONFIG_DIR:-~/.aws}:/home/app/.aws:ro
 
+  v2x_metrics:
+    build:
+      context: "./telematic_v2x_analytics"
+    container_name: v2x_metrics
+    image: ${DOCKER_ORG}/telematic_v2x_analytics:${DOCKER_TAG}
+    profiles:
+      - v2x_analytics
+    restart: always
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "1"
+    network_mode: host
+    command: ["python", "-u", "-m", "v2x_analytics.metrics"]
+    environment:
+      - V2X_INFLUX_URL=http://${INFLUXDB3_IP}:8181
+      - V2X_INFLUX_TOKEN_FILE=/run/secrets/influx_admin_token
+      - V2X_RAW_DB=${V2X_RAW_DB:-raw_v2x_message}
+      - V2X_RAW_RETENTION=${V2X_RAW_RETENTION:-3d}
+      - V2X_METRICS_DB=${V2X_METRICS_DB:-v2x_metrics}
+      - V2X_METRICS_RETENTION=${V2X_METRICS_RETENTION:-7d}
+      - V2X_METRICS_MODULES=${V2X_METRICS_MODULES:-all}
+      - V2X_METRICS_POLL_INTERVAL=${V2X_METRICS_POLL_INTERVAL:-60}
+      - V2X_METRICS_WORKERS=${V2X_METRICS_WORKERS:-4}
+      - V2X_J2735_SPEC=/config/J2735_2024.pkl
+      - V2X_J2735_SPEC_SHA256=${V2X_J2735_SPEC_SHA256:-}
+      - V2X_SITES_FILE=/config/sites.yaml
+    secrets:
+      - influx_admin_token
+    volumes:
+      # a folder, not the two files: Docker creates a missing file mount as a directory
+      - ${V2X_CONFIG_DIR:-./telematic_v2x_analytics/config}:/config:ro
+
 secrets:
   influx_admin_token:
       file: ./secrets/influx_admin_token.txt

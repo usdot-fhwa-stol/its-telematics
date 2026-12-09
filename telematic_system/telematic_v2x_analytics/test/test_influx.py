@@ -70,6 +70,14 @@ def test_writer_raises_on_auth_error():
         writer.flush()
 
 
+@pytest.mark.parametrize("status,text", [
+    (500, "query error: error while planning query: Error during planning: table 'public.iox.t' not found"),  # 3.7
+    (400, "Error during planning: table 'public.iox.t' not found"),                                             # 3.12
+])
+def test_query_of_a_table_not_written_yet_is_empty(status, text):
+    assert InfluxClient("http://db:8181", session=FakeSession(Resp(status, text))).query("db", "SELECT x FROM t") == []
+
+
 @pytest.mark.parametrize("value,hours", [("72h", 72), ("3d", 72), ("1w", 168)])
 def test_duration_hours(value, hours):
     assert duration_hours(value) == hours

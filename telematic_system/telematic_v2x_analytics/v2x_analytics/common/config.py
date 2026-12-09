@@ -7,6 +7,8 @@ import os
 import re
 from dataclasses import dataclass, field
 
+RAW_TABLE = "v2x_message"         # raw messages from every source, written by the ingestors
+
 _DURATION = re.compile(r"^(\d+)([hdw])$")
 _HOURS = {"h": 1, "d": 24, "w": 168}
 
@@ -63,6 +65,15 @@ class Settings:
     s3_bucket: str = field(default_factory=lambda: os.environ.get("V2X_S3_BUCKET", ""))
     s3_archive: str = field(default_factory=lambda: os.environ.get("V2X_S3_ARCHIVE", ""))
     s3_layout: str = field(default_factory=lambda: os.environ.get("V2X_S3_LAYOUT", "ode").strip().lower())
+    metrics_db: str = field(default_factory=lambda: os.environ.get("V2X_METRICS_DB", "v2x_metrics"))
+    metrics_retention: str = field(default_factory=lambda: os.environ.get("V2X_METRICS_RETENTION", "7d"))
+    metrics_modules: list[str] = field(
+        default_factory=lambda: [m.lower() for m in _list("V2X_METRICS_MODULES", "all")])
+    metrics_poll_interval_s: float = field(
+        default_factory=lambda: float(os.environ.get("V2X_METRICS_POLL_INTERVAL", "60")))
+    metrics_workers: int = field(default_factory=lambda: int(os.environ.get("V2X_METRICS_WORKERS", "4")))
+    sites_file: str = field(default_factory=lambda: os.environ.get("V2X_SITES_FILE", "/config/sites.yaml"))
 
     def __post_init__(self):
         duration_hours(self.raw_retention)        # fail at startup, not on first use
+        duration_hours(self.metrics_retention)

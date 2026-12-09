@@ -32,12 +32,12 @@ from collections import Counter, deque
 from pathlib import Path
 from typing import Iterable, NamedTuple
 
+from ..common.config import RAW_TABLE as TABLE
 from ..common.influx import fields_text, line_prefix
 
 log = logging.getLogger(__name__)
 
 UTC = dt.timezone.utc
-TABLE = "v2x_message"
 
 
 class Record(NamedTuple):

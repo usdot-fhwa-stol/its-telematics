@@ -100,6 +100,18 @@ class InfluxClient:
                                f"{response.text[:300]}")
         log.info("database %s ready, retention %s", db, retention)
 
+    def query(self, db: str, sql: str) -> list[dict]:
+        response = self.session.post(f"{self.url}/api/v3/query_sql", json={"db": db, "q": sql, "format": "json"},
+                                     timeout=300)
+        # a table nothing has been written to yet: 500 from InfluxDB 3.7, 400 from 3.12
+        if response.status_code in (400, 500) and "not found" in response.text:
+            return []
+        if response.status_code in (401, 403):
+            raise InfluxAuthError(f"InfluxDB query refused ({response.status_code}): check the token")
+        if response.status_code >= 300:
+            raise RuntimeError(f"InfluxDB query failed {response.status_code}: {response.text[:300]}")
+        return response.json()
+
     def writer(self, db: str) -> InfluxWriter:
         return InfluxWriter(self, db)
 
