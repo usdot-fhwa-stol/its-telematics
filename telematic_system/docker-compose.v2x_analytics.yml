@@ -67,6 +67,32 @@ services:
       # a folder, not the two files: Docker creates a missing file mount as a directory
       - ${V2X_CONFIG_DIR:-./telematic_v2x_analytics/config}:/config:ro
 
+  # runs once per start of the stack: publishes the metric dashboards to Grafana, then exits
+  v2x_dashboards:
+    build:
+      context: "./telematic_v2x_analytics"
+    container_name: v2x_dashboards
+    image: ${DOCKER_ORG}/telematic_v2x_analytics:${DOCKER_TAG}
+    profiles:
+      - v2x_analytics
+    restart: "on-failure:5"      # not forever, e.g. with a wrong Grafana password
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "1"
+    network_mode: host
+    command: ["python", "-u", "-m", "v2x_analytics.dashboards"]
+    environment:
+      # the InfluxDB address as Grafana reaches it: both are on the host network
+      - V2X_INFLUX_URL=http://${INFLUXDB3_IP}:8181
+      - V2X_INFLUX_TOKEN_FILE=/run/secrets/influx_admin_token
+      - V2X_METRICS_DB=${V2X_METRICS_DB:-v2x_metrics}
+      - V2X_GRAFANA_URL=${GRAFANA_LOCAL_URL:-http://127.0.0.1:3000/}
+      - V2X_GRAFANA_USER=${GRAFANA_ADMIN_USER}
+      - V2X_GRAFANA_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+    secrets:
+      - influx_admin_token
+
 secrets:
   influx_admin_token:
       file: ./secrets/influx_admin_token.txt
