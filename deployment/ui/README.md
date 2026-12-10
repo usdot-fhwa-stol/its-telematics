@@ -10,7 +10,7 @@ An Electron app with two paths, chosen on its start screen:
 
 ## Requirements
 
-- Ubuntu 22.04 or 24.04 with a desktop session
+- Ubuntu 22.04, 24.04 or 26.04 with a desktop session
 - Node.js 22.12 or newer (Electron 40 and later will not install on Node 20)
 - Python 3.9 or newer (`python3` on `PATH`), as `deploy.py` needs. Ubuntu
   20.04 ships Python 3.8, which `deploy.py` does not run on.
@@ -63,8 +63,8 @@ the tag's GitHub Release, where it is kept.
 
 Each build packages the code of the branch or tag it ran on. Pushes to
 `develop` and `release/*`, and tags on `master`, are also published to the STOL
-apt repository for Ubuntu 22.04 (`jammy`) and 24.04 (`noble`), and each one
-deploys the matching environment:
+apt repository for Ubuntu 22.04 (`jammy`), 24.04 (`noble`) and 26.04 (`resolute`),
+and each one deploys the matching environment:
 
 | Build | apt codename | App deploys |
 | --- | --- | --- |
@@ -74,7 +74,8 @@ deploys the matching environment:
 
 Other builds (pull requests, other branches) deploy `prod`.
 
-You must be running Ubuntu 22.04 (`jammy`) or 24.04 (`noble`) before proceeding.
+You must be running Ubuntu 22.04 (`jammy`), 24.04 (`noble`) or 26.04 (`resolute`)
+before proceeding.
 To install from it, for example the release tagged `<tag>`:
 
 ```bash
@@ -106,7 +107,7 @@ downgrade.
 
 ### What users need
 
-- Ubuntu 22.04 or newer with a desktop session, Python 3.9 or newer
+- Ubuntu 22.04, 24.04 or 26.04 with a desktop session, Python 3.9 or newer
 - To install, double-click the .deb (App Center may warn that a downloaded
   package could be unsafe), or run
   `sudo apt install ./telematics-deploy-<version>-amd64.deb`. It pulls in

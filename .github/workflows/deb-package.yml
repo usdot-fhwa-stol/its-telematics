@@ -131,7 +131,7 @@ jobs:
       # One upload at a time: each rewrites the codename's Release file.
       max-parallel: 1
       matrix:
-        ubuntu: [jammy, noble]
+        ubuntu: [jammy, noble, resolute]
     steps:
       - name: Publish .deb to stol-apt-repository (${{ matrix.ubuntu }})
         uses: usdot-fhwa-stol/actions/deb-s3-upload@main
