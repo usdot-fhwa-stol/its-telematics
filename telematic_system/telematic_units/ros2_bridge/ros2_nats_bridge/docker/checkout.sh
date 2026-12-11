@@ -85,9 +85,8 @@ sudo apt-get install -y ros-humble-lgsvl-msgs \
                    ros-humble-velodyne-msgs \
                    apt-transport-https
 
-sudo sh -c 'echo "deb [trusted=yes] https://s3.amazonaws.com/autonomoustuff-repo/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/autonomoustuff-public.list'
 sudo apt update
-sudo apt install -y ros-humble-pacmod3-msgs ros-humble-pcl-msgs
+sudo apt install -y ros-humble-pcl-msgs
 
 #autoware ai
 sudo git clone https://github.com/usdot-fhwa-stol/autoware.ai.git
