@@ -34,39 +34,41 @@ class Row:
     time: int            # in the writer's precision
 
 
-def _key(s) -> str:
+def _escape(name) -> str:
     """Escape a table name, a tag key or value, or a field key."""
-    return str(s).replace("\\", "\\\\").replace(",", r"\,").replace("=", r"\=").replace(" ", r"\ ")
+    return str(name).replace("\\", "\\\\").replace(",", r"\,").replace("=", r"\=").replace(" ", r"\ ")
 
 
-def _field(v):
+def _field_value(value):
     """A field value in line protocol; None if it can't be stored (None, NaN, infinity)."""
-    if v is None or (isinstance(v, float) and (math.isnan(v) or math.isinf(v))):
+    if value is None or (isinstance(value, float) and (math.isnan(value) or math.isinf(value))):
         return None
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    if isinstance(v, int):
-        return f"{v}i"
-    if isinstance(v, float):
-        return repr(v)
-    return '"' + str(v).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return f"{value}i"
+    if isinstance(value, float):
+        return repr(value)
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def line_prefix(table: str, tags: dict) -> str:
     """Table and tags part of a line; callers writing many rows with the same tags build it once."""
-    return _key(table) + "".join(f",{_key(k)}={_key(v)}" for k, v in sorted(tags.items()) if v not in (None, ""))
+    return _escape(table) + "".join(f",{_escape(key)}={_escape(value)}" for key, value in sorted(tags.items())
+                                    if value not in (None, ""))
 
 
 def fields_text(fields: dict) -> str:
-    return ",".join(f"{_key(k)}={f}" for k, v in fields.items() if (f := _field(v)) is not None)
+    return ",".join(f"{_escape(key)}={text}" for key, value in fields.items()
+                    if (text := _field_value(value)) is not None)
 
 
-def to_line(r: Row) -> str | None:
-    fields = fields_text(r.fields)
-    return f"{line_prefix(r.table, r.tags)} {fields} {int(r.time)}" if fields else None
+def to_line(row: Row) -> str | None:
+    fields = fields_text(row.fields)
+    return f"{line_prefix(row.table, row.tags)} {fields} {int(row.time)}" if fields else None
 
 
-class Influx:
+class InfluxClient:
     def __init__(self, url: str, token: str = "", session: requests.Session | None = None):
         self.url = url.rstrip("/")
         self.session = session or requests.Session()
@@ -87,20 +89,21 @@ class Influx:
 
     def ensure_database(self, db: str, retention: str) -> None:
         """Create the database, or update its retention if it exists."""
-        r = self.session.post(f"{self.url}/api/v3/configure/database",
-                              json={"db": db, "retention_period": retention}, timeout=30)
-        if r.status_code == 409:
-            r = self.session.put(f"{self.url}/api/v3/configure/database",
-                                 json={"db": db, "retention_period": retention}, timeout=30)
-        if r.status_code >= 300:
-            raise RuntimeError(f"InfluxDB database setup for {db} failed {r.status_code}: {r.text[:300]}")
+        response = self.session.post(f"{self.url}/api/v3/configure/database",
+                                     json={"db": db, "retention_period": retention}, timeout=30)
+        if response.status_code == 409:
+            response = self.session.put(f"{self.url}/api/v3/configure/database",
+                                        json={"db": db, "retention_period": retention}, timeout=30)
+        if response.status_code >= 300:
+            raise RuntimeError(f"InfluxDB database setup for {db} failed {response.status_code}: "
+                               f"{response.text[:300]}")
         log.info("database %s ready, retention %s", db, retention)
 
-    def writer(self, db: str, precision: str = "millisecond") -> Writer:
-        return Writer(self, db, precision)
+    def writer(self, db: str, precision: str = "millisecond") -> InfluxWriter:
+        return InfluxWriter(self, db, precision)
 
 
-class Writer:
+class InfluxWriter:
     """Buffers lines; sends a request at BATCH_ROWS rows or MAX_BODY bytes, whichever comes first.
 
     Retries timeouts, dropped connections, 429 and 5xx with backoff (a resent batch just
@@ -109,9 +112,9 @@ class Writer:
     When retries run out the batch is dropped and the error raised: callers save their progress
     only after a successful flush, so they read that data again."""
 
-    def __init__(self, influx: Influx, db: str, precision: str = "millisecond"):
+    def __init__(self, influx: InfluxClient, db: str, precision: str = "millisecond"):
         self.influx, self.db, self.precision = influx, db, precision
-        self.buf, self.size = [], 0
+        self.lines, self.size = [], 0
         self.written = self.rejected_batches = 0
         self.send_s = 0.0                     # total time in write requests, for the ingest timings
 
@@ -122,40 +125,41 @@ class Writer:
     def write_line(self, line: str) -> None:
         if self.size + len(line) + 1 > MAX_BODY:
             self.flush()
-        self.buf.append(line)
+        self.lines.append(line)
         self.size += len(line) + 1
-        if len(self.buf) >= BATCH_ROWS:
+        if len(self.lines) >= BATCH_ROWS:
             self.flush()
 
     def flush(self) -> None:
-        if not self.buf:
+        if not self.lines:
             return
-        lines, self.buf, self.size = self.buf, [], 0
-        t0 = time.perf_counter()
+        lines, self.lines, self.size = self.lines, [], 0
+        started = time.perf_counter()
         try:
             self._send(lines)
         finally:
-            self.send_s += time.perf_counter() - t0
+            self.send_s += time.perf_counter() - started
 
     def _send(self, lines: list[str]) -> None:
         body, delay = "\n".join(lines).encode(), 1.0
         for _ in range(RETRIES):
             try:
-                r = self.influx.session.post(f"{self.influx.url}/api/v3/write_lp", data=body,
-                                             headers={"Content-Type": "text/plain; charset=utf-8"},
-                                             params={"db": self.db, "precision": self.precision}, timeout=120)
+                response = self.influx.session.post(
+                    f"{self.influx.url}/api/v3/write_lp", data=body,
+                    headers={"Content-Type": "text/plain; charset=utf-8"},
+                    params={"db": self.db, "precision": self.precision}, timeout=120)
             except (requests.Timeout, requests.ConnectionError):
-                r = None
-            if r is not None:
-                if r.status_code < 300:
+                response = None
+            if response is not None:
+                if response.status_code < 300:
                     self.written += len(lines)
                     return
-                if r.status_code in (401, 403):
-                    raise InfluxAuthError(f"InfluxDB write refused ({r.status_code}): check the token")
-                if r.status_code != 429 and r.status_code < 500:
+                if response.status_code in (401, 403):
+                    raise InfluxAuthError(f"InfluxDB write refused ({response.status_code}): check the token")
+                if response.status_code != 429 and response.status_code < 500:
                     self.rejected_batches += 1
-                    log.error("InfluxDB rejected a batch of %d rows (%d): %s", len(lines), r.status_code,
-                              r.text[:300])
+                    log.error("InfluxDB rejected a batch of %d rows (%d): %s", len(lines), response.status_code,
+                              response.text[:300])
                     return
             time.sleep(delay)
             delay = min(delay * 2, 30)

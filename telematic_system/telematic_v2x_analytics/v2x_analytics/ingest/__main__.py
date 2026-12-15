@@ -25,8 +25,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ..config import Settings, duration_hours
-from ..influx import Influx, InfluxAuthError
-from .ode_s3 import FairSlots, OdeS3Ingestor, State, state_file, topics_for
+from ..influx import InfluxClient, InfluxAuthError
+from .ode_s3 import FairSlots, OdeS3Ingestor, ReadProgress, state_file, topics_for
 
 log = logging.getLogger("v2x_analytics.ingest")
 SOURCES = {"s3"}
@@ -66,7 +66,7 @@ def main() -> None:
         raise SystemExit(f"unsupported V2X_INGEST_SOURCES {sorted(unknown)}; supported: {sorted(SOURCES)}")
     topics_for(cfg.msg_types)                      # unknown types fail here, with the supported list
 
-    influx = Influx(cfg.influx_url, cfg.influx_token)
+    influx = InfluxClient(cfg.influx_url, cfg.influx_token)
     influx.wait_ready()
     influx.ensure_database(cfg.raw_db, cfg.raw_retention)
 
@@ -81,11 +81,11 @@ def main() -> None:
     state_dir.mkdir(parents=True, exist_ok=True)
     retention_h = duration_hours(cfg.raw_retention)
     stop, failed = threading.Event(), threading.Event()
-    # own Influx session per type: requests.Session isn't guaranteed thread-safe
+    # own InfluxDB session per type: requests.Session isn't guaranteed thread-safe
     ingestors = [OdeS3Ingestor(s3, ThreadPoolExecutor(max_workers=cfg.workers),
-                               Influx(cfg.influx_url, cfg.influx_token).writer(cfg.raw_db, "nanosecond"),
+                               InfluxClient(cfg.influx_url, cfg.influx_token).writer(cfg.raw_db, "nanosecond"),
                                cfg.s3_bucket, cfg.s3_archive, t, retention_h,
-                               State(state_file(state_dir, cfg.s3_archive, t)), slots, stop=stop,
+                               ReadProgress(state_file(state_dir, cfg.s3_archive, t)), slots, stop=stop,
                                in_flight=2 * cfg.workers)
                  for t in types]
     log.info("ODE S3 ingest: s3://%s/%s, types %s", cfg.s3_bucket, cfg.s3_archive, ",".join(types))

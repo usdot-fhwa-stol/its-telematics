@@ -9,7 +9,7 @@ import pytest
 
 from v2x_analytics.influx import InfluxAuthError
 from v2x_analytics.ingest.__main__ import run
-from v2x_analytics.ingest.ode_s3 import FairSlots, OdeS3Ingestor, State, state_file, topics_for
+from v2x_analytics.ingest.ode_s3 import FairSlots, OdeS3Ingestor, ReadProgress, state_file, topics_for
 
 UTC = dt.timezone.utc
 NOW = dt.datetime(2026, 12, 8, 12, 30, tzinfo=UTC)
@@ -69,7 +69,7 @@ def ns(t: dt.datetime, offset=0):
 
 def make(tmp_path, s3, msg_type="SPAT", retention_hours=72, stop=None):
     return OdeS3Ingestor(s3, ThreadPoolExecutor(2), FakeWriter(), "bucket", ARCHIVE, msg_type,
-                         retention_hours, State(state_file(tmp_path, ARCHIVE, msg_type)), FairSlots(4), stop)
+                         retention_hours, ReadProgress(state_file(tmp_path, ARCHIVE, msg_type)), FairSlots(4), stop)
 
 
 def test_topics_for_maps_types_and_rejects_unknown():
@@ -80,7 +80,7 @@ def test_topics_for_maps_types_and_rejects_unknown():
 
 def test_requires_bucket_and_archive(tmp_path):
     with pytest.raises(ValueError):
-        OdeS3Ingestor(FakeS3(), None, FakeWriter(), "", ARCHIVE, "SPAT", 72, State(tmp_path / "s.json"),
+        OdeS3Ingestor(FakeS3(), None, FakeWriter(), "", ARCHIVE, "SPAT", 72, ReadProgress(tmp_path / "s.json"),
                       FairSlots(1))
 
 
@@ -140,7 +140,7 @@ def test_state_is_saved_after_each_hour(tmp_path):
     with pytest.raises(RuntimeError):
         ing.poll(NOW)
 
-    saved = State(state_file(tmp_path, ARCHIVE, "SPAT")).data
+    saved = ReadProgress(state_file(tmp_path, ARCHIVE, "SPAT")).data
     assert saved["hour"] == h0.isoformat()
     assert saved["read"][h0.isoformat()] == ["topic.OdeSpatJson+0+0.json.gz"]
 

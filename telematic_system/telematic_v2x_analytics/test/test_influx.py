@@ -1,7 +1,7 @@
 import pytest
 
 from v2x_analytics.config import Settings, duration_hours, influx_token
-from v2x_analytics.influx import Influx, InfluxAuthError, Row, to_line
+from v2x_analytics.influx import InfluxClient, InfluxAuthError, Row, to_line
 
 
 class Resp:
@@ -34,37 +34,37 @@ def test_to_line_without_fields_is_skipped():
 
 
 def test_ensure_database_creates_with_retention():
-    s = FakeSession(Resp(200))
-    Influx("http://db:8181", "tok", session=s).ensure_database("raw_v2x_message", "3d")
-    method, url, kw = s.calls[0]
+    session = FakeSession(Resp(200))
+    InfluxClient("http://db:8181", "tok", session=session).ensure_database("raw_v2x_message", "3d")
+    method, url, kw = session.calls[0]
     assert (method, url) == ("POST", "http://db:8181/api/v3/configure/database")
     assert kw["json"] == {"db": "raw_v2x_message", "retention_period": "3d"}
-    assert s.headers["Authorization"] == "Bearer tok"
+    assert session.headers["Authorization"] == "Bearer tok"
 
 
 def test_ensure_database_updates_retention_if_it_exists():
-    s = FakeSession(Resp(409), Resp(200))
-    Influx("http://db:8181", session=s).ensure_database("v2x_metrics", "7d")
-    assert [c[0] for c in s.calls] == ["POST", "PUT"]
+    session = FakeSession(Resp(409), Resp(200))
+    InfluxClient("http://db:8181", session=session).ensure_database("v2x_metrics", "7d")
+    assert [c[0] for c in session.calls] == ["POST", "PUT"]
 
 
 def test_ensure_database_raises_on_error():
     with pytest.raises(RuntimeError):
-        Influx("http://db:8181", session=FakeSession(Resp(401, "unauthorized"))).ensure_database("x", "3d")
+        InfluxClient("http://db:8181", session=FakeSession(Resp(401, "unauthorized"))).ensure_database("x", "3d")
 
 
 def test_writer_drops_and_counts_a_rejected_batch():
-    w = Influx("http://db:8181", session=FakeSession(Resp(400, "bad line"))).writer("raw")
-    w.write(Row("t", {}, {"x": 1}, 1))
-    w.flush()                                       # doesn't raise: retrying would stall the caller forever
-    assert w.rejected_batches == 1 and w.written == 0
+    writer = InfluxClient("http://db:8181", session=FakeSession(Resp(400, "bad line"))).writer("raw")
+    writer.write(Row("t", {}, {"x": 1}, 1))
+    writer.flush()                                       # doesn't raise: retrying would stall the caller forever
+    assert writer.rejected_batches == 1 and writer.written == 0
 
 
 def test_writer_raises_on_auth_error():
-    w = Influx("http://db:8181", session=FakeSession(Resp(401, "unauthorized"))).writer("raw")
-    w.write(Row("t", {}, {"x": 1}, 1))
+    writer = InfluxClient("http://db:8181", session=FakeSession(Resp(401, "unauthorized"))).writer("raw")
+    writer.write(Row("t", {}, {"x": 1}, 1))
     with pytest.raises(InfluxAuthError):
-        w.flush()
+        writer.flush()
 
 
 @pytest.mark.parametrize("value,hours", [("72h", 72), ("3d", 72), ("1w", 168)])
@@ -92,7 +92,7 @@ def test_repeated_msg_types_run_once(monkeypatch):
 
 
 def test_writer_counts_time_in_write_requests():
-    w = Influx("http://db:8181", session=FakeSession(Resp(204))).writer("raw")
-    w.write(Row("t", {}, {"x": 1}, 1))
-    w.flush()
-    assert w.written == 1 and w.send_s > 0
+    writer = InfluxClient("http://db:8181", session=FakeSession(Resp(204))).writer("raw")
+    writer.write(Row("t", {}, {"x": 1}, 1))
+    writer.flush()
+    assert writer.written == 1 and writer.send_s > 0

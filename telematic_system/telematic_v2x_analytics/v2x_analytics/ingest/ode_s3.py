@@ -68,7 +68,7 @@ def state_file(state_dir: Path, archive: str, msg_type: str) -> Path:
     return state_dir / f"ode_s3_{archive.replace('/', '_')}_{TOPICS[msg_type]}.json"   # archive may be a path
 
 
-class State:
+class ReadProgress:
     """Latest hour read and, per recent hour folder, the names of the files read."""
 
     def __init__(self, path: Path):
@@ -122,7 +122,7 @@ class OdeS3Ingestor:
     """Reads one ODE topic. Not thread-safe: use one instance (and writer) per thread."""
 
     def __init__(self, s3, pool, writer, bucket: str, archive: str, msg_type: str, retention_hours: int,
-                 state: State, download_slots: FairSlots, stop: threading.Event | None = None,
+                 state: ReadProgress, download_slots: FairSlots, stop: threading.Event | None = None,
                  in_flight: int = 16):
         if not bucket or not archive:
             raise ValueError("V2X_S3_BUCKET and V2X_S3_ARCHIVE must be set")

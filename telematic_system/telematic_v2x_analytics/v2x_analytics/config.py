@@ -13,10 +13,10 @@ _HOURS = {"h": 1, "d": 24, "w": 168}
 
 def duration_hours(value: str) -> int:
     """InfluxDB retention string ('72h', '3d', '1w') -> hours."""
-    m = _DURATION.match(value.strip())
-    if not m:
+    match = _DURATION.match(value.strip())
+    if not match:
         raise ValueError(f"retention must look like 72h, 3d or 1w, got {value!r}")
-    return int(m[1]) * _HOURS[m[2]]
+    return int(match[1]) * _HOURS[match[2]]
 
 
 def influx_token() -> str:
