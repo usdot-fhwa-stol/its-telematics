@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from v2x_analytics.influx import InfluxAuthError
+from v2x_analytics.common.influx import InfluxAuthError
 from v2x_analytics.ingest.__main__ import run
 from v2x_analytics.ingest.ode_s3 import FairSlots, OdeS3Ingestor, ReadProgress, state_file, topics_for
 

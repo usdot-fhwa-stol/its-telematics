@@ -32,7 +32,7 @@ import time
 from collections import Counter, deque
 from pathlib import Path
 
-from ..influx import fields_text, line_prefix
+from ..common.influx import fields_text, line_prefix
 
 log = logging.getLogger(__name__)
 

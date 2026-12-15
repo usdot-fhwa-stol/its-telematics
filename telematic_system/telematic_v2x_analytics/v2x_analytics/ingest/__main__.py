@@ -24,8 +24,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from ..config import Settings, duration_hours
-from ..influx import InfluxClient, InfluxAuthError
+from ..common.config import Settings, duration_hours
+from ..common.influx import InfluxClient, InfluxAuthError
 from .ode_s3 import FairSlots, OdeS3Ingestor, ReadProgress, state_file, topics_for
 
 log = logging.getLogger("v2x_analytics.ingest")

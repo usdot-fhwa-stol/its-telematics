@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from v2x_analytics.influx import InfluxClient                                             # noqa: E402
+from v2x_analytics.common.influx import InfluxClient                                      # noqa: E402
 from v2x_analytics.ingest.ode_s3 import FairSlots, OdeS3Ingestor, ReadProgress, state_file  # noqa: E402
 
 ARCHIVE, TOPIC = "arch", "OdeSdsmJson"

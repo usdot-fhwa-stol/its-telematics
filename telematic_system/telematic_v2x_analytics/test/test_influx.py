@@ -1,7 +1,7 @@
 import pytest
 
-from v2x_analytics.config import Settings, duration_hours, influx_token
-from v2x_analytics.influx import InfluxClient, InfluxAuthError, Row, to_line
+from v2x_analytics.common.config import Settings, duration_hours, influx_token
+from v2x_analytics.common.influx import InfluxClient, InfluxAuthError, Row, to_line
 
 
 class Resp:
