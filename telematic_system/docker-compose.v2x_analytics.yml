@@ -23,6 +23,7 @@ services:
       - V2X_INGEST_WORKERS=${V2X_INGEST_WORKERS:-8}
       - V2X_S3_BUCKET=${V2X_S3_BUCKET:-}
       - V2X_S3_ARCHIVE=${V2X_S3_ARCHIVE:-}
+      - V2X_S3_LAYOUT=${V2X_S3_LAYOUT:-ode}
       # V2X_ names in .env, standard names here, so they don't mix with the rosbag upload's AWS_* settings
       - AWS_DEFAULT_REGION=${V2X_S3_REGION:-us-east-1}
       - AWS_ACCESS_KEY_ID=${V2X_AWS_ACCESS_KEY_ID:-}

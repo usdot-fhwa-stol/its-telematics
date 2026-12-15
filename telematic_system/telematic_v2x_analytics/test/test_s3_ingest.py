@@ -4,16 +4,19 @@ import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
 from v2x_analytics.common.influx import InfluxAuthError
 from v2x_analytics.ingest.__main__ import run
-from v2x_analytics.ingest.ode_s3 import FairSlots, OdeS3Ingestor, ReadProgress, state_file, topics_for
+from v2x_analytics.ingest.layouts.ode import OdeLayout, topics_for
+from v2x_analytics.ingest.s3 import FairSlots, ReadProgress, S3Ingestor
 
 UTC = dt.timezone.utc
 NOW = dt.datetime(2026, 12, 8, 12, 30, tzinfo=UTC)
 ARCHIVE = "arch"
+SAMPLE = Path(__file__).parent / "data" / "ode" / "topic.OdeSpatJson+0+100.json.gz"
 
 
 class FakeS3:
@@ -67,9 +70,13 @@ def ns(t: dt.datetime, offset=0):
     return int(t.timestamp() * 1000) * 1_000_000 + offset
 
 
+def progress_file(tmp_path, msg_type):
+    return tmp_path / OdeLayout(ARCHIVE, msg_type).progress_file
+
+
 def make(tmp_path, s3, msg_type="SPAT", retention_hours=72, stop=None):
-    return OdeS3Ingestor(s3, ThreadPoolExecutor(2), FakeWriter(), "bucket", ARCHIVE, msg_type,
-                         retention_hours, ReadProgress(state_file(tmp_path, ARCHIVE, msg_type)), FairSlots(4), stop)
+    return S3Ingestor(s3, ThreadPoolExecutor(2), FakeWriter(), "bucket", OdeLayout(ARCHIVE, msg_type),
+                      retention_hours, ReadProgress(progress_file(tmp_path, msg_type)), FairSlots(4), stop)
 
 
 def test_topics_for_maps_types_and_rejects_unknown():
@@ -80,8 +87,23 @@ def test_topics_for_maps_types_and_rejects_unknown():
 
 def test_requires_bucket_and_archive(tmp_path):
     with pytest.raises(ValueError):
-        OdeS3Ingestor(FakeS3(), None, FakeWriter(), "", ARCHIVE, "SPAT", 72, ReadProgress(tmp_path / "s.json"),
-                      FairSlots(1))
+        S3Ingestor(FakeS3(), None, FakeWriter(), "", OdeLayout(ARCHIVE, "SPAT"), 72,
+                   ReadProgress(tmp_path / "s.json"), FairSlots(1))
+    with pytest.raises(ValueError):
+        OdeLayout("", "SPAT")
+
+
+def test_sample_ode_file_is_read_through_the_layout(tmp_path):
+    # test/data/ode holds a file as the ODE's S3 sink writes it (made-up messages)
+    s3 = FakeS3()
+    hour = dt.datetime(2026, 12, 8, 12, tzinfo=UTC)
+    s3.objects[f"{ARCHIVE}/compact/topic.OdeSpatJson/year=2026/month=12/day=08/hour=12/{SAMPLE.name}"] = \
+        SAMPLE.read_bytes()
+    ing = make(tmp_path, s3)
+    assert ing.poll(NOW) == {"messages": 3, "bad_lines": 1, "files": 1}
+    assert [r["fields"]["offset"] for r in ing.writer.rows] == ["100i", "101i", "103i"]   # line 3 has no asn1
+    assert ing.writer.rows[0]["time"] == ns(hour + dt.timedelta(seconds=1), 100)
+    assert ing.writer.rows[0]["tags"]["partition"] == "0"
 
 
 def test_rows_have_shared_tags_and_offset_in_time(tmp_path):
@@ -119,7 +141,7 @@ def test_restart_reads_only_new_files(tmp_path):
     make(tmp_path, s3).poll(NOW)
 
     s3.put("OdeSpatJson", h, 0, 2, [rec(h)])                     # arrives after the first poll
-    ing = make(tmp_path, s3)                                     # new process, same state file
+    ing = make(tmp_path, s3)                                     # new process, same progress file
     stats = ing.poll(NOW + dt.timedelta(minutes=2))
     assert stats["messages"] == 1
     assert [r["fields"]["offset"] for r in ing.writer.rows] == ["2i"]
@@ -135,14 +157,14 @@ def test_state_is_saved_after_each_hour(tmp_path):
     def fail_on_second_hour(key):
         if "hour=" + f"{h1:%H}" in key:
             raise RuntimeError("stopped mid-backfill")
-        return OdeS3Ingestor._fetch(ing, key)
+        return S3Ingestor._fetch(ing, key)
     ing._fetch = fail_on_second_hour
     with pytest.raises(RuntimeError):
         ing.poll(NOW)
 
-    saved = ReadProgress(state_file(tmp_path, ARCHIVE, "SPAT")).data
+    saved = ReadProgress(progress_file(tmp_path, "SPAT")).data
     assert saved["hour"] == h0.isoformat()
-    assert saved["read"][h0.isoformat()] == ["topic.OdeSpatJson+0+0.json.gz"]
+    assert [key.rsplit("/", 1)[-1] for key in saved["read"][h0.isoformat()]] == ["topic.OdeSpatJson+0+0.json.gz"]
 
 
 def test_late_file_two_hours_back_is_still_read(tmp_path):
@@ -160,7 +182,7 @@ def test_corrupt_state_starts_from_retention(tmp_path):
     s3 = FakeS3()
     h = NOW.replace(minute=0)
     s3.put("OdeSpatJson", h, 0, 0, [rec(h)])
-    state_file(tmp_path, ARCHIVE, "SPAT").write_text("")          # e.g. cut short by a power loss
+    progress_file(tmp_path, "SPAT").write_text("")          # e.g. cut short by a power loss
     assert make(tmp_path, s3).poll(NOW)["messages"] == 1
 
 
@@ -171,7 +193,7 @@ def test_stop_ends_the_poll_without_marking_the_hour(tmp_path):
     stop = threading.Event()
     stop.set()
     ing = make(tmp_path, s3, stop=stop)
-    assert ing.poll(NOW) == {} and ing.state.data["hour"] is None
+    assert ing.poll(NOW) == {} and ing.progress.data["hour"] is None
 
 
 def test_bad_lines_are_counted_not_written(tmp_path):
@@ -191,11 +213,11 @@ def test_unreadable_object_is_skipped_and_marked_read(tmp_path):
     s3.objects[next(k for k in s3.objects if "+0+1." in k)] = b"not gzip"
     ing = make(tmp_path, s3)
     assert ing.poll(NOW)["messages"] == 1                        # the good file is still read
-    assert len(ing.state.data["read"][h.isoformat()]) == 2       # not retried every poll
+    assert len(ing.progress.data["read"][h.isoformat()]) == 2       # not retried every poll
 
 
-def test_state_file_name_with_a_path_archive(tmp_path):
-    assert state_file(tmp_path, "prod/ode", "SPAT").parent == tmp_path
+def test_progress_file_name_with_a_path_archive():
+    assert "/" not in OdeLayout("prod/ode", "SPAT").progress_file
 
 
 def test_each_type_has_its_own_state(tmp_path):
@@ -206,7 +228,7 @@ def test_each_type_has_its_own_state(tmp_path):
     spat, sdsm = make(tmp_path, s3, "SPAT"), make(tmp_path, s3, "SDSM")
     assert spat.poll(NOW)["messages"] == 1 and sdsm.poll(NOW)["messages"] == 2
     assert {r["tags"]["msg_type"] for r in sdsm.writer.rows} == {"SDSM"}
-    assert state_file(tmp_path, ARCHIVE, "SPAT").exists() and state_file(tmp_path, ARCHIVE, "SDSM").exists()
+    assert progress_file(tmp_path, "SPAT").exists() and progress_file(tmp_path, "SDSM").exists()
 
 
 def test_failing_type_does_not_stop_the_others(tmp_path):

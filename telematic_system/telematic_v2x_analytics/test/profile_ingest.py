@@ -1,4 +1,4 @@
-"""Profile one ODE S3 ingest poll on synthetic data, to catch bottlenecks before deploying.
+"""Profile one S3 ingest poll (ODE layout) on synthetic data, to catch bottlenecks before deploying.
 
   python test/profile_ingest.py                       # 200 files x 500 messages, 0.2 s S3 latency
   python test/profile_ingest.py --latency 0 --top 15  # CPU only: our parsing and line building
@@ -24,8 +24,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from v2x_analytics.common.influx import InfluxClient                                      # noqa: E402
-from v2x_analytics.ingest.ode_s3 import FairSlots, OdeS3Ingestor, ReadProgress, state_file  # noqa: E402
+from v2x_analytics.common.influx import InfluxClient                        # noqa: E402
+from v2x_analytics.ingest.layouts.ode import OdeLayout                      # noqa: E402
+from v2x_analytics.ingest.s3 import FairSlots, ReadProgress, S3Ingestor     # noqa: E402
 
 ARCHIVE, TOPIC = "arch", "OdeSdsmJson"
 PAYLOAD = "0029" + "ab" * 300          # about the size of an SDSM MessageFrame in hex
@@ -93,9 +94,10 @@ def main():
     s3 = FakeS3Client(hour, args.files, args.per_file, args.latency)
     writer = InfluxClient("http://fake", session=FakeInfluxSession()).writer("raw", "nanosecond")
     with tempfile.TemporaryDirectory() as state_dir:
-        ingestor = OdeS3Ingestor(s3, ThreadPoolExecutor(args.workers), writer, "bucket", ARCHIVE, "SDSM", 72,
-                                 ReadProgress(state_file(Path(state_dir), ARCHIVE, "SDSM")),
-                                 FairSlots(args.workers), in_flight=2 * args.workers)
+        layout = OdeLayout(ARCHIVE, "SDSM")
+        ingestor = S3Ingestor(s3, ThreadPoolExecutor(args.workers), writer, "bucket", layout, 72,
+                              ReadProgress(Path(state_dir) / layout.progress_file),
+                              FairSlots(args.workers), in_flight=2 * args.workers)
         profiler = cProfile.Profile()
         started = time.perf_counter()
         if args.top:

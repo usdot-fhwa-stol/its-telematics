@@ -36,7 +36,7 @@ def influx_token() -> str:
 
 
 def _list(name: str, default: str) -> list[str]:
-    """Comma list, upper-cased; repeats dropped (a repeated type would run twice on one state file)."""
+    """Comma list, upper-cased; repeats dropped (a repeated type would run twice on one progress file)."""
     return list(dict.fromkeys(v.strip().upper() for v in os.environ.get(name, default).split(",") if v.strip()))
 
 
@@ -52,6 +52,7 @@ class Settings:
     state_dir: str = field(default_factory=lambda: os.environ.get("V2X_STATE_DIR", "/state"))
     s3_bucket: str = field(default_factory=lambda: os.environ.get("V2X_S3_BUCKET", ""))
     s3_archive: str = field(default_factory=lambda: os.environ.get("V2X_S3_ARCHIVE", ""))
+    s3_layout: str = field(default_factory=lambda: os.environ.get("V2X_S3_LAYOUT", "ode").strip().lower())
 
     def __post_init__(self):
         duration_hours(self.raw_retention)        # fail at startup, not on first use
