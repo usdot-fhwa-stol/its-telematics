@@ -1,7 +1,7 @@
 # V2X Analytics
 
 Ingests V2X messages (SPaT, MAP, SDSM, ...) into InfluxDB 3 for analysis. Optional: runs under the
-`v2x_analytics` compose profile and uses the InfluxDB 3 instance of the `rsu_integration` profile.
+`v2x_analytics` compose profile, which also starts InfluxDB 3 Core.
 
 ## How it fits into ITS Telematics
 
@@ -17,7 +17,7 @@ flowchart LR
 
     subgraph telematics["ITS Telematics (existing)"]
         rsu["rsu_management_service"]
-        influx3[("InfluxDB 3 Core<br/>rsu_integration profile")]
+        influx3[("InfluxDB 3 Core")]
         grafana["Grafana"]
         units["Vehicle and infrastructure<br/>NATS bridges"]
         messaging["NATS and<br/>messaging_server"]
@@ -185,7 +185,7 @@ the rest:
 
 ```bash
 # in telematic_system/, with the settings in .env (see sample.env, "V2X Analytics")
-docker compose --profile rsu_integration --profile v2x_analytics up -d v2x_ingest
+docker compose --profile v2x_analytics up -d influxdb3-core v2x_ingest
 docker logs -f v2x_ingest
 ```
 
