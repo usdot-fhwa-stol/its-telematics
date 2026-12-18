@@ -1,9 +1,9 @@
 # V2X Analytics
 
-Ingests V2X messages (SPaT, MAP, SDSM, ...) into InfluxDB 3 for analysis. Optional: runs under the
-`v2x_analytics` compose profile, which also starts InfluxDB 3 Core.
+Ingests V2X messages (SPaT, MAP, TIM, BSM, PSM, SDSM) into InfluxDB 3 for analysis. Optional: runs
+under the `v2x_analytics` compose profile, which also starts InfluxDB 3 Core.
 
-## How it fits into ITS Telematics
+## Data flow
 
 ```mermaid
 flowchart LR
@@ -11,8 +11,6 @@ flowchart LR
 
     subgraph v2x["v2x_analytics profile (optional)"]
         ingest["v2x_ingest"]
-        metrics["v2x_metrics<br/>(later PR)"]
-        dashboards["v2x_dashboards<br/>(later PR)"]
     end
 
     subgraph telematics["ITS Telematics (existing)"]
@@ -29,10 +27,6 @@ flowchart LR
     s3 -- "V2X message files" --> ingest
     ingest -- "raw messages" --> influx3
     rsu -- "RSU data" --> influx3
-    influx3 -. "raw messages" .-> metrics
-    metrics -. "metrics" .-> influx3
-    dashboards -. "dashboards<br/>(panel SQL)" .-> grafana
-    influx3 -. "panel SQL queries" .-> grafana
     units --> messaging --> influx --> grafana
     web -- "users, events" --> mysql
     rsu -- "RSU registrations" --> mysql
@@ -43,8 +37,7 @@ Arrows show the direction the data moves. V2X Analytics adds containers next to 
 services and changes none of them. It shares the InfluxDB 3 Core instance with
 `rsu_management_service`, in its own databases (`raw_v2x_message` for the raw messages), and reads
 the admin token from the same `secrets/influx_admin_token.txt`. It does not use MySQL or the web
-app yet. Dashed parts come with later PRs: the metrics service computes metrics from the raw
-messages, and each metric's dashboard is a set of SQL queries that Grafana runs on InfluxDB 3.
+app yet.
 
 ### Planned: full integration
 
@@ -124,9 +117,11 @@ hour and writes one row per message, undecoded, to table `v2x_message`:
 | fields | `payload` (MessageFrame hex), the layout's fields, `ingested_ms` |
 | time | receive time (ns), with the record's number in the sub-ms digits so rows don't overwrite |
 
-- On a fresh start it reads back `V2X_RAW_RETENTION` (older data would be deleted on arrival).
 - The keys of files read are saved in the `v2x_ingest_state` volume, so a restart only reads new
-  files. Delete the volume to read the retention window again; rewritten rows are identical.
+  files.
+- With no saved progress (the first run, or after the volume is deleted) it reads the files of the
+  last `V2X_RAW_RETENTION`; older data would be deleted on arrival. Nothing in InfluxDB is cleared,
+  and rows written again are identical.
 - `ingested_ms` is when the row was written, for finding late or backfilled rows.
 - AWS credentials follow the standard AWS SDK order: `V2X_AWS_ACCESS_KEY_ID` /
   `V2X_AWS_SECRET_ACCESS_KEY` if set, then the profile in `V2X_AWS_CONFIG_DIR`, then the EC2
@@ -137,9 +132,19 @@ How a bucket is organised and how its files are read is described by a **layout*
 
 ### Layout `ode`: ODE Kafka S3 sink archive
 
-The ODE backs up each Kafka topic to S3 through its S3 sink. One topic per message type
-(`V2X_INGEST_MSG_TYPES`: `SPAT` is `OdeSpatJson`, `MAP` is `OdeMapJson`, and so on), in UTC hour
-folders:
+The ODE backs up each Kafka topic to S3 through its S3 sink. One topic per message type;
+`V2X_INGEST_MSG_TYPES` chooses the types to ingest (default `SPAT,MAP,SDSM`):
+
+| Message type | ODE topic |
+|---|---|
+| `SPAT` | `OdeSpatJson` |
+| `MAP` | `OdeMapJson` |
+| `TIM` | `OdeTimJson` |
+| `BSM` | `OdeBsmJson` |
+| `PSM` | `OdePsmJson` |
+| `SDSM` | `OdeSdsmJson` |
+
+Each topic is in UTC hour folders:
 
 ```
 s3://<V2X_S3_BUCKET>/<V2X_S3_ARCHIVE>/compact/
