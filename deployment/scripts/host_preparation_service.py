@@ -14,7 +14,7 @@ PLAYBOOK = Path(__file__).resolve().parent.parent / "config" / "ansible" / "play
 MINIMUM_SUPPORTED_OS_VERSIONS = {"Ubuntu": (20, 4)}
 CONNECTION_TIMEOUT_SECONDS = 300           # Cloud hosts may still be booting
 ON_PREMISE_CONNECTION_TIMEOUT_SECONDS = 60  # On-premise hosts are expected to be up already
-PLAYBOOK_TIMEOUT_SECONDS = 1800
+PLAYBOOK_TIMEOUT_SECONDS = 900
 # Succeeds only when every item the host preparation playbook provisions is already in place.
 DEPENDENCY_CHECK = (
     "command -v docker >/dev/null && docker compose version >/dev/null 2>&1 "
