@@ -8,11 +8,12 @@ from pathlib import Path
 import subprocess
 
 from ansible_runner import ALL_HOSTS, run_ad_hoc, run_playbook, run_shell
-from models import CommandResult, ExecutionContext
+from models import TARGET_CLOUD, CommandResult, ExecutionContext
 
 PLAYBOOK = Path(__file__).resolve().parent.parent / "config" / "ansible" / "playbooks" / "host_preparation.yml"
 MINIMUM_SUPPORTED_OS_VERSIONS = {"Ubuntu": (20, 4)}
-CONNECTION_TIMEOUT_SECONDS = 300
+CONNECTION_TIMEOUT_SECONDS = 300           # Cloud hosts may still be booting
+ON_PREMISE_CONNECTION_TIMEOUT_SECONDS = 60  # On-premise hosts are expected to be up already
 PLAYBOOK_TIMEOUT_SECONDS = 1800
 # Succeeds only when every item the host preparation playbook provisions is already in place.
 DEPENDENCY_CHECK = (
@@ -48,6 +49,8 @@ class HostPreparationService:
         """
         self.context = context
         self.inventory = context.inventory.inventory_file_path
+        is_cloud = any(profile.target == TARGET_CLOUD for profile in context.target_profiles)
+        self.connection_timeout = CONNECTION_TIMEOUT_SECONDS if is_cloud else ON_PREMISE_CONNECTION_TIMEOUT_SECONDS
 
     def verify_operating_system(self) -> CommandResult:
         """Gather facts through Ansible and confirm every host runs a supported distribution.
@@ -60,8 +63,8 @@ class HostPreparationService:
         """
         step = "Verify operating system"
         wait = run_ad_hoc(self.inventory, ALL_HOSTS, "ansible.builtin.wait_for_connection",
-                          {"timeout": CONNECTION_TIMEOUT_SECONDS}, step,
-                          timeout=CONNECTION_TIMEOUT_SECONDS + 60)
+                          {"timeout": self.connection_timeout}, step,
+                          timeout=self.connection_timeout + 60)
         if not wait.success:
             return wait
         facts = run_ad_hoc(self.inventory, ALL_HOSTS, "ansible.builtin.setup",
@@ -111,7 +114,7 @@ class HostPreparationService:
         """
         step = "Install system dependencies"
         if run_shell(self.inventory, ALL_HOSTS, DEPENDENCY_CHECK, step,
-                     timeout=CONNECTION_TIMEOUT_SECONDS).success:
+                     timeout=self.connection_timeout).success:
             return CommandResult(step, True, 0, "System dependencies already installed; skipping.")
 
         if any(profile.is_local for profile in self.context.target_profiles) and os.geteuid() != 0:
