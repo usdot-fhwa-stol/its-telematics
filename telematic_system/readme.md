@@ -103,7 +103,7 @@ on the mysqldb container's first start. Initialization uses the resolved `mysql_
 `mysql_password.txt` and `MYSQL_PASSWORD` in the generated `.env`.
 
 #### influxDB v3
-`influx_admin_token.txt` is required by the `rsu_integration` profile and holds the
+`influx_admin_token.txt` is required by the `rsu_integration` and `v2x_analytics` profiles and holds the
 admin token as JSON:
 ```
 {"name":"dev-admin","token":"apiv3_YOUR_ADMIN_TOKEN_VALUE","hashed":false,"description":"dev-admin"}

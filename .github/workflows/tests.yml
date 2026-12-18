@@ -223,9 +223,30 @@ jobs:
           name: rosbag2-processing-service
           path: src/${{ github.event.repository.name }}/telematic_system/telematic_historical_data_processing/rosbag2_processing_service/coverage.xml
           if-no-files-found: error
+  v2x_analytics_coverage:
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.15.2
+      options: --user root
+    steps:
+      - name: Checkout ${{ github.event.repository.name }}
+        uses: actions/checkout@v7
+      - name: Install requirements
+        run: python3 -m pip install -r $GITHUB_WORKSPACE/telematic_system/telematic_v2x_analytics/requirements.txt pytest==9.2.0 coverage==7.18.0
+      - name: Run tests
+        run: |
+          cd $GITHUB_WORKSPACE/telematic_system/telematic_v2x_analytics/
+          python3 -m coverage run -m pytest
+          python3 -m coverage xml --omit="/opt/*,/root/*,/tmp/*,/usr/*,/var/*,**/__init__.py"
+      - name: Archive code coverage results
+        uses: actions/upload-artifact@v6
+        with:
+          name: v2x-analytics-coverage
+          path: telematic_system/telematic_v2x_analytics/coverage.xml
+          if-no-files-found: error
   sonar:
     # Remove cloud bridge, ros2 bridge, and telematic_cloud_messaging coverage temporarily as test build failed
-    needs: [telematic_rsu_management_service_coverage, web_app_client_coverage, web_app_server_coverage, rosbag2_processing_service_coverage, telematic_cloud_messaging_coverage, ros2_bridge_coverage, carma_cloud_bridge_coverage, kafka_nats_bridge_coverage]
+    needs: [telematic_rsu_management_service_coverage, web_app_client_coverage, web_app_server_coverage, rosbag2_processing_service_coverage, telematic_cloud_messaging_coverage, ros2_bridge_coverage, carma_cloud_bridge_coverage, kafka_nats_bridge_coverage, v2x_analytics_coverage]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ${{ github.event.repository.name }}
@@ -272,6 +293,11 @@ jobs:
         with:
           name: web-app-server
           path: telematic_system/telematic_apps/web_app/server/coverage
+      - name: Download v2x analytics code coverage results
+        uses: actions/download-artifact@v8
+        with:
+          name: v2x-analytics-coverage
+          path: telematic_system/telematic_v2x_analytics
       - name: Find jacoco.xml
         shell: bash
         run: |
@@ -283,6 +309,7 @@ jobs:
             "${{ github.workspace }}/carma_cloud_bridge/coverage.xml",
             "${{ github.workspace }}/ros2_bridge/coverage.xml",
             "${{ github.workspace }}/telematic_system/telematic_units/kafka_bridge/kafka_nats_bridge/test/coverage.xml",
+            "${{ github.workspace }}/telematic_system/telematic_v2x_analytics/coverage.xml",
           ]:
             with open(coverage_file, 'r') as coverage :
               coverage_content = coverage.read()
