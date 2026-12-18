@@ -92,7 +92,7 @@ def main():
     now = dt.datetime.now(dt.timezone.utc)
     hour = now.replace(minute=0, second=0, microsecond=0)
     s3 = FakeS3Client(hour, args.files, args.per_file, args.latency)
-    writer = InfluxClient("http://fake", session=FakeInfluxSession()).writer("raw", "nanosecond")
+    writer = InfluxClient("http://fake", session=FakeInfluxSession()).writer("raw")
     with tempfile.TemporaryDirectory() as state_dir:
         layout = OdeLayout(ARCHIVE, "SDSM")
         ingestor = S3Ingestor(s3, ThreadPoolExecutor(args.workers), writer, "bucket", layout, 72,

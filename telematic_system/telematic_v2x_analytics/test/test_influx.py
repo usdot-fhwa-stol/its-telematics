@@ -4,6 +4,9 @@ from v2x_analytics.common.config import Settings, duration_hours, influx_token
 from v2x_analytics.common.influx import InfluxClient, InfluxAuthError, Row, to_line
 
 
+TIME_NS = 1_765_465_200_000_000_000
+
+
 class Resp:
     def __init__(self, status, text=""):
         self.status_code, self.text = status, text
@@ -55,14 +58,14 @@ def test_ensure_database_raises_on_error():
 
 def test_writer_drops_and_counts_a_rejected_batch():
     writer = InfluxClient("http://db:8181", session=FakeSession(Resp(400, "bad line"))).writer("raw")
-    writer.write(Row("t", {}, {"x": 1}, 1))
+    writer.write(Row("t", {}, {"x": 1}, TIME_NS))
     writer.flush()                                       # doesn't raise: retrying would stall the caller forever
     assert writer.rejected_batches == 1 and writer.written == 0
 
 
 def test_writer_raises_on_auth_error():
     writer = InfluxClient("http://db:8181", session=FakeSession(Resp(401, "unauthorized"))).writer("raw")
-    writer.write(Row("t", {}, {"x": 1}, 1))
+    writer.write(Row("t", {}, {"x": 1}, TIME_NS))
     with pytest.raises(InfluxAuthError):
         writer.flush()
 
@@ -93,6 +96,16 @@ def test_repeated_msg_types_run_once(monkeypatch):
 
 def test_writer_counts_time_in_write_requests():
     writer = InfluxClient("http://db:8181", session=FakeSession(Resp(204))).writer("raw")
-    writer.write(Row("t", {}, {"x": 1}, 1))
+    writer.write(Row("t", {}, {"x": 1}, TIME_NS))
     writer.flush()
     assert writer.written == 1 and writer.send_s > 0
+
+
+def test_writer_sends_nanoseconds_and_refuses_a_coarser_time():
+    session = FakeSession(Resp(204))
+    writer = InfluxClient("http://db:8181", session=session).writer("raw")
+    with pytest.raises(ValueError):
+        writer.write(Row("t", {}, {"x": 1}, TIME_NS // 1_000_000))       # milliseconds
+    writer.write(Row("t", {}, {"x": 1}, TIME_NS))
+    writer.flush()
+    assert session.calls[0][2]["params"]["precision"] == "nanosecond"

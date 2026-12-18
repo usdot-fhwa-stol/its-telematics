@@ -86,9 +86,8 @@ def main() -> None:
     retention_h = duration_hours(cfg.raw_retention)
     stop, failed = threading.Event(), threading.Event()
     # own InfluxDB session per stream: requests.Session isn't guaranteed thread-safe.
-    # nanosecond: the time carries each record's number below the millisecond (see s3.py)
     ingestors = [S3Ingestor(s3, ThreadPoolExecutor(max_workers=cfg.workers),
-                            InfluxClient(cfg.influx_url, cfg.influx_token).writer(cfg.raw_db, "nanosecond"),
+                            InfluxClient(cfg.influx_url, cfg.influx_token).writer(cfg.raw_db),
                             cfg.s3_bucket, layout, retention_h,
                             ReadProgress(state_dir / layout.progress_file), slots, stop=stop,
                             in_flight=2 * cfg.workers)
