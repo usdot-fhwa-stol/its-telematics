@@ -402,3 +402,36 @@ jobs:
           environment: ${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
           image: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/telematic_local_apache2:${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
           organization: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}
+
+  dockerhub-telematic-v2x-analytics:
+    needs: [determine_docker_org_and_tag, determine_docker_image_metadata]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Login to DockerHub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build and Push Docker Image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./telematic_system/telematic_v2x_analytics/
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/telematic_v2x_analytics:${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
+          build-args: |
+            BUILD_DATE=${{ needs.determine_docker_image_metadata.outputs.build_date }}
+            VCS_REF=${{ needs.determine_docker_image_metadata.outputs.vcs_ref }}
+      - name: Docker Scout Record
+        if: ${{ github.ref_type == 'branch' }}
+        uses: docker/scout-action@v1
+        with:
+          command: environment
+          environment: ${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
+          image: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}/telematic_v2x_analytics:${{ needs.determine_docker_org_and_tag.outputs.docker_image_tag }}
+          organization: ${{ needs.determine_docker_org_and_tag.outputs.docker_organization }}

@@ -57,6 +57,7 @@ services:
     image: influxdb:3.7.0-core
     profiles:
       - rsu_integration
+      - v2x_analytics
     container_name: influxdb3-core
     user: "0:0"
     ports:
