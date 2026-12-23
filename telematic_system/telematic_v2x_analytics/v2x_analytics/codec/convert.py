@@ -118,5 +118,5 @@ class DecodedValueConverter:
         type_name = type_names.get(sequence_value.get(id_member))
         if type_name is None:                       # unlisted id, e.g. a regional extension
             return hexlify(encoded).decode("ascii")
-        return [type_name, self.to_plain(self.spec.types[type_name].type, self.spec.decode(type_name, encoded),
-                                         type_name)]
+        decoded = self.spec.decode(type_name, encoded, check_constraints=True)     # as J2735Codec does for the frame
+        return [type_name, self.to_plain(self.spec.types[type_name].type, decoded, type_name)]

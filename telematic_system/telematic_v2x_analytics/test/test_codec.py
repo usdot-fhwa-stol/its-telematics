@@ -103,6 +103,14 @@ def test_cut_short_frame_raises_the_decode_error(codec):
         codec.decode(frame_hex(codec.spec, FAKE_MESSAGE)[:-8])
 
 
+def test_value_outside_its_range_is_refused(codec):
+    # x is INTEGER (-100..100), sent in 8 bits: asn1tools encodes 120 when its own check is off
+    out_of_range = {**FAKE_MESSAGE, "pos": ("xy", {"x": 120, "y": 40})}
+    frame = {"messageId": 240, "value": codec.spec.encode("TestMessage00", out_of_range, check_constraints=False)}
+    with pytest.raises(J2735DecodeError, match="pos.xy.x: Expected an integer between -100 and 100, but got 120"):
+        codec.decode(codec.spec.encode("MessageFrame", frame))
+
+
 def test_data_of_another_type_is_refused(codec):
     with pytest.raises(TypeError):
         codec.decode(5)                             # bytes(5) would be five zero bytes

@@ -18,7 +18,8 @@ from .spec import load
 
 
 class J2735DecodeError(ValueError):
-    """The data is not a message of the type: not hex, cut short, or corrupt."""
+    """The data is not a message of the type: not hex, cut short, corrupt, or with a value
+    outside the range the standard allows."""
 
 
 class J2735Codec:
@@ -37,7 +38,11 @@ class J2735Codec:
         compiled_type = self.spec.types[type_name]
         try:
             encoded = unhexlify(data) if isinstance(data, str) else bytes(data)
-            return self._converter.to_plain(compiled_type.type, compiled_type.decode(encoded), type_name)
+            decoded = compiled_type.decode(encoded)
+            # UPER can carry a number outside its range (0..100 is sent in 7 bits, which reach 127):
+            # asn1tools only refuses it when asked to
+            compiled_type.check_constraints(decoded)
+            return self._converter.to_plain(compiled_type.type, decoded, type_name)
         # asn1tools raises its own errors and, on corrupt data, IndexError, ValueError and
         # NotImplementedError: one type lets a caller skip the message and carry on
         except Exception as error:

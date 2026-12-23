@@ -228,7 +228,8 @@ The result can be passed to `json.dumps` as it is. For the PSM in `test/data/cod
 - Values are as sent, in J2735 units (`lat` in 1/10 microdegree, and so on); nothing is scaled.
 - A CHOICE alternative from a newer edition than the spec file decodes as `[null, null]`.
 - Data that is not a decodable message (not hex, cut short, corrupt) raises `J2735DecodeError`, so
-  a caller can skip that message and carry on.
+  a caller can skip that message and carry on. So does a message with a value outside the range
+  the standard gives it; the error names the field.
 - Decoding is pure Python: on real intersection data roughly 2,000 SDSM, 4,000 SPaT or 1,300 MAP
   messages a second per core (`test/profile_codec.py`). Use one codec per worker process for more.
 
