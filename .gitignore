@@ -28,3 +28,6 @@ deployment/targets/cloud/terraform.tfvars.json
 deployment/targets/cloud/ssh_public_key.pub
 deployment/targets/cloud/inventory.ini
 deployment/targets/on-premise/inventory.ini
+
+# compiled J2735 spec (SAE-licensed content, see telematic_v2x_analytics/README.md)
+J2735_*.pkl

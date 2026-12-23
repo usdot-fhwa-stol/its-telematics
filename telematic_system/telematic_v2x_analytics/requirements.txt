@@ -1,2 +1,5 @@
+asn1tools==0.169.0
+bitstruct==8.24.0
 boto3==1.44.20
+pyparsing==3.3.3
 requests==2.34.2
