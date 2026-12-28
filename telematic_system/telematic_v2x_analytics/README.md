@@ -227,6 +227,14 @@ The result can be passed to `json.dumps` as it is. For the PSM in `test/data/cod
 
 - Values are as sent, in J2735 units (`lat` in 1/10 microdegree, and so on); nothing is scaled.
 - A CHOICE alternative from a newer edition than the spec file decodes as `[null, null]`.
+- A message is decoded by its definition in the `.asn` files the spec file was built from, and
+  is returned under that definition's type name. The test messages (ids 240 to 255) come out as
+  `TestMessage00` to `TestMessage15`: a message sent under one of those ids, a CARMA
+  MobilityOperation for example, is returned as `TestMessage0x`, with the content the
+  `TestMessage0x` definition in those files gives it.
+- Any message that is not in the J2735 files needs its schema: put its definition in the `.asn`
+  files and build the spec file again; for a new message id, also add the id to
+  `codec/message_ids.py`. A message with an id that is not listed keeps its content as hex.
 - Data that is not a decodable message (not hex, cut short, corrupt) raises `J2735DecodeError`, so
   a caller can skip that message and carry on. So does a message with a value outside the range
   the standard gives it; the error names the field.
