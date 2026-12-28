@@ -28,6 +28,28 @@ from .sites import Sites
 log = logging.getLogger("v2x_analytics.metrics")
 
 
+def run(runner: MetricsRunner, interval_s: float, once: bool, stop: threading.Event) -> bool:
+    """Run passes until stopped. Returns True if it failed: a failed pass is logged and the next
+    one retries; only an error that a retry can't fix ends the loop."""
+    failed = False
+    while not stop.is_set():
+        started = time.time()
+        try:
+            stats = runner.cycle()
+            if stats["windows"]:
+                log.info("pass: %s in %.1f s", stats, time.time() - started)
+        except (InfluxAuthError, BrokenProcessPool) as error:    # a pool that lost a worker stays broken: restart
+            log.critical("%s; stopping", error)
+            return True
+        except Exception:
+            log.exception("pass failed, retrying in %.0f s", interval_s)
+            failed = once                                        # so --once works as a smoke check
+        if once:
+            break
+        stop.wait(max(0.0, interval_s - (time.time() - started)))
+    return failed
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--once", action="store_true", help="one pass and exit")
@@ -47,23 +69,7 @@ def main() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
 
-    failed = False
-    while not stop.is_set():
-        t0 = time.time()
-        try:
-            stats = runner.cycle()
-            if stats["windows"]:
-                log.info("pass: %s in %.1f s", stats, time.time() - t0)
-        except (InfluxAuthError, BrokenProcessPool) as e:    # a pool that lost a worker stays broken: restart
-            log.critical("%s; stopping", e)
-            failed = True
-            break
-        except Exception:
-            log.exception("pass failed, retrying in %.0f s", cfg.metrics_poll_interval_s)
-            failed = args.once
-        if args.once:
-            break
-        stop.wait(max(0.0, cfg.metrics_poll_interval_s - (time.time() - t0)))
+    failed = run(runner, cfg.metrics_poll_interval_s, args.once, stop)
     runner.close()
     sys.exit(1 if failed else 0)
 

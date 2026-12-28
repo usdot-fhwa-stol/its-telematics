@@ -1,10 +1,13 @@
 import re
+import threading
 
 import pytest
 
 from v2x_analytics.codec import J2735Codec
 from v2x_analytics.codec.spec import build
+from v2x_analytics.common.influx import InfluxAuthError
 from v2x_analytics.metrics import modules
+from v2x_analytics.metrics.__main__ import run
 from v2x_analytics.metrics.framework import (FULL_SCAN_MS, PARALLEL_MIN_PAYLOADS, RECENT_MS, WINDOW_MS, Decoder,
                                              Message, MetricModule, MetricsRunner)
 from v2x_analytics.metrics.modules.example import ExampleModule
@@ -193,6 +196,34 @@ def test_only_the_message_types_the_modules_use_are_read_and_decoded():
     assert runner.cycle(NOW)["windows"] == 0
     assert make_runner(influx, mods=[OnlySdsm, ExampleModule]).msg_types is None      # example uses every type
     del MetricModule.registry["only_sdsm"]
+
+
+class FakeRunner:
+    """Stands in for the MetricsRunner in the service loop: each pass raises or returns the next outcome."""
+
+    def __init__(self, stop, *outcomes):
+        self.stop, self.outcomes, self.passes = stop, list(outcomes), 0
+
+    def cycle(self):
+        self.passes += 1
+        outcome = self.outcomes.pop(0)
+        if not self.outcomes:
+            self.stop.set()                                         # the last one: end the loop after it
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def test_failed_pass_is_retried_and_reported_with_once():
+    stop = threading.Event()
+    runner = FakeRunner(stop, RuntimeError("InfluxDB down"), {"windows": 1})
+    assert run(runner, 0, False, stop) is False and runner.passes == 2      # logged, then the next pass
+    assert run(FakeRunner(threading.Event(), RuntimeError("InfluxDB down")), 0, True, threading.Event()) is True
+
+
+def test_auth_error_stops_the_service():
+    runner = FakeRunner(threading.Event(), InfluxAuthError("401"), {"windows": 0})
+    assert run(runner, 0, False, threading.Event()) is True and runner.passes == 1    # no retry
 
 
 def test_unknown_module_name_lists_the_available_ones():
