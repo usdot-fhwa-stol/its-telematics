@@ -319,7 +319,8 @@ dashboard gets, with the datasource, default range and layout, from
 A pack can let some filters take several values and All with `multi: [site, msg_type]` in its
 `dashboard.yaml` (Message delivery: sites and message types, one line per message type; Latency:
 message types, aggregated for the site), and add filters of its own on tag columns of its table
-with `filters: {column: Label}`.
+with `filters: {column: Label}`. Panels that share steps of a query keep them in one file whose
+name starts with `_` (not a panel) and take it in with `$include(_file.sql)`.
 
 `v2x_dashboards` runs once at each start of the stack. It builds the dashboards and publishes
 them through Grafana's API, with the InfluxDB datasource, into the folder "V2X Analytics" of the
