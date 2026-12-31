@@ -355,6 +355,7 @@ leave it out of the command if it is already up.
 ```bash
 cd telematic_system/telematic_v2x_analytics
 pip install -r requirements.txt pytest
+pip install datafusion pyarrow numpy   # for the clock drift test, which is skipped without them
 python -m pytest
 python test/profile_ingest.py   # msg/s, download concurrency and hot spots on synthetic data
 python test/profile_codec.py <ODE sink .json.gz files>   # decode msg/s per message type; needs V2X_J2735_SPEC
