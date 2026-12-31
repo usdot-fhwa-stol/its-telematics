@@ -1,7 +1,8 @@
 # V2X Analytics
 
-Ingests V2X messages (SPaT, MAP, TIM, BSM, PSM, SDSM) into InfluxDB 3 and computes metrics from
-them. Optional: runs under the `v2x_analytics` compose profile, which also starts InfluxDB 3 Core.
+Ingests V2X messages (SPaT, MAP, TIM, BSM, PSM, SDSM) into InfluxDB 3, computes metrics from
+them and publishes their Grafana dashboards. Optional: runs under the `v2x_analytics` compose
+profile, which also starts InfluxDB 3 Core.
 
 ## Data flow
 
@@ -12,6 +13,7 @@ flowchart LR
     subgraph v2x["v2x_analytics profile (optional)"]
         ingest["v2x_ingest"]
         metrics["v2x_metrics"]
+        dashboards["v2x_dashboards"]
     end
 
     subgraph telematics["ITS Telematics (existing)"]
@@ -29,6 +31,8 @@ flowchart LR
     ingest -- "raw messages" --> influx3
     influx3 -- "raw messages" --> metrics
     metrics -- "metrics" --> influx3
+    dashboards -- "dashboards<br/>(panel SQL)" --> grafana
+    influx3 -- "panel SQL queries" --> grafana
     rsu -- "RSU data" --> influx3
     units --> messaging --> influx --> grafana
     web -- "users, events" --> mysql
@@ -103,6 +107,7 @@ v2x_analytics/
   metrics/           metrics service (python -m v2x_analytics.metrics)
     framework.py     reads raw messages, decodes them and runs the metric modules
     modules/         one folder per metric module
+  dashboards/        dashboards service (python -m v2x_analytics.dashboards): publishes the modules' Grafana dashboards
   common/            shared by every service
     config.py        settings from the environment
     influx.py        InfluxDB 3 client and batched writer
@@ -299,13 +304,48 @@ metric modules in `V2X_METRICS_MODULES` (`all`, the default, or a list of names)
 **Adding a metric**: copy `v2x_analytics/metrics/modules/example/` to a new folder, as its
 docstring describes. Nothing else changes: every folder in `modules/` is found by its `name`.
 
+## Dashboards (`v2x_dashboards`)
+
+Each metric's Grafana dashboard is a folder of SQL files next to its code, a query pack:
+
+```
+modules/message_rate/dashboard/dashboard.yaml                  title, and the table the filters list from
+modules/message_rate/dashboard/10_rate/10_rate_over_time.sql   one section per folder, one panel per file
+```
+
+A panel file is its query, with an optional first line of settings
+(`-- title: ... | type: table | unit: s | w: 24 | h: 8`). `type` is `timeseries` (default),
+`stats`, `barchart`, `stackedbars` or `table`; `v2x_analytics/dashboards/panels.py` says what each
+expects from its query. `$filters` in the query stands for the dashboard's time range and its
+Source, Site and Message type filters (`$site_filters` leaves the message type out), which every
+dashboard gets, with the datasource, default range and layout, from
+`v2x_analytics/dashboards/builder.py`. The filters select one value each: one stream at a time.
+A pack can let some filters take several values and All with `multi: [site, msg_type]` in its
+`dashboard.yaml` (Message delivery: sites and message types, one line per message type), and add
+filters of its own on tag columns of its table with `filters: {column: Label}`.
+
+`v2x_dashboards` runs once at each start of the stack. It builds the dashboards and publishes
+them through Grafana's API, with the InfluxDB datasource, into the folder "V2X Analytics" of the
+default organisation; Grafana's image and service are not changed. It publishes over changes made
+in Grafana, so save a changed dashboard as a copy.
+
+Long time ranges: InfluxDB 3 Core reads at most 432 data files in one query, which is about
+three days of a table, and less right after a first load of several days. Over that, the
+dashboard's filters come back empty and its panels show a query error. Choose a shorter range,
+or raise the limit with `INFLUXDB3_QUERY_FILE_LIMIT` on the `influxdb3-core` service (InfluxDB's
+documentation notes that a higher limit needs more memory).
+
 ## Run
 
 ```bash
 # in telematic_system/, with the settings in .env (see sample.env, "V2X Analytics")
-docker compose --profile v2x_analytics up -d influxdb3-core v2x_ingest v2x_metrics
+docker compose --profile v2x_analytics up -d influxdb3-core v2x_ingest v2x_metrics grafana v2x_dashboards
 docker logs -f v2x_ingest
 ```
+
+The dashboards need Grafana running: `v2x_dashboards` waits up to 5 minutes for it, then publishes
+and exits. `grafana` is the tool's existing service, which starts its MySQL database with it;
+leave it out of the command if it is already up.
 
 ## Tests
 
@@ -316,6 +356,7 @@ python -m pytest
 python test/profile_ingest.py   # msg/s, download concurrency and hot spots on synthetic data
 python test/profile_codec.py <ODE sink .json.gz files>   # decode msg/s per message type; needs V2X_J2735_SPEC
 python test/profile_metrics.py <ODE sink .json.gz files> # metrics service: time per window, decode workers
+python test/profile_dashboards.py                        # seconds per dashboard query on the real metrics database
 ```
 
 The codec tests use a stand-in ASN.1 module (`test/data/codec/fake_j2735.asn`); two more run on

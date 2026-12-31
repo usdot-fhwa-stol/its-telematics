@@ -1,0 +1,3 @@
+title: Message delivery
+table: message_rate
+multi: [site, msg_type]

@@ -5,6 +5,7 @@ A template for a new metric. To add one:
   2. Set `msg_types` to the J2735 types you need (None = all) and compute your rows in process().
   3. Add a test like test/test_metrics.py::test_example_counts_messages_per_minute.
   4. Nothing to register: V2X_METRICS_MODULES=all runs every folder (or list the ones wanted).
+  5. Put its panels, one SQL file each, in dashboard/ (see dashboards/builder.py).
 The framework does the rest: reading, decoding, sites, late data, restarts and writing.
 """
 

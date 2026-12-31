@@ -73,6 +73,9 @@ class Settings:
         default_factory=lambda: float(os.environ.get("V2X_METRICS_POLL_INTERVAL", "60")))
     metrics_workers: int = field(default_factory=lambda: int(os.environ.get("V2X_METRICS_WORKERS", "4")))
     sites_file: str = field(default_factory=lambda: os.environ.get("V2X_SITES_FILE", "/config/sites.yaml"))
+    grafana_url: str = field(default_factory=lambda: os.environ.get("V2X_GRAFANA_URL", "http://127.0.0.1:3000"))
+    grafana_user: str = field(default_factory=lambda: os.environ.get("V2X_GRAFANA_USER", ""))
+    grafana_password: str = field(default_factory=lambda: os.environ.get("V2X_GRAFANA_PASSWORD", ""))
 
     def __post_init__(self):
         duration_hours(self.raw_retention)        # fail at startup, not on first use
