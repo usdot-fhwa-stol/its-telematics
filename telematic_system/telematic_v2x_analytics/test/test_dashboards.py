@@ -30,7 +30,8 @@ def test_pack_becomes_a_dashboard_with_sections_and_shared_filters(tmp_path):
         ("row", "Second", {"w": 24, "h": 1, "x": 0, "y": 17}),
         ("timeseries", "C", {"w": 12, "h": 8, "x": 0, "y": 18})]
     by_site = d["panels"][2]
-    assert by_site["fieldConfig"]["defaults"]["unit"] == "s" and by_site["targets"][0]["format"] == "table"
+    assert by_site["fieldConfig"]["defaults"]["unit"] == "s"
+    assert by_site["targets"][0]["format"] == "table"
     assert by_site["targets"][0]["rawSql"] == (
         "SELECT site FROM my_table WHERE time >= $__timeFrom AND time < $__timeTo AND source IN (${source:sqlstring})"
         " AND site IN (${site:sqlstring}) AND msg_type IN (${msg_type:sqlstring})")
