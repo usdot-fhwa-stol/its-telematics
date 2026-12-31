@@ -68,18 +68,7 @@ class DecodedValueConverter:
             kind = _kind(type_node)
 
         if kind == "Sequence":
-            members, own_name = self._members_of(type_node, _sequence_members)
-            enclosing = own_name or enclosing
-            plain = {}
-            for name, member_value in value.items():
-                member, member_kind = members[name]
-                if member_kind not in CONVERTED_KINDS:
-                    plain[name] = member_value
-                elif member_kind == "OpenType":
-                    plain[name] = self._open_type_to_plain(enclosing, name, value)
-                else:
-                    plain[name] = self.to_plain(member, member_value, enclosing)
-            return plain
+            return self._sequence_to_plain(type_node, value, enclosing)
 
         if kind == "SequenceOf":
             if _kind(type_node.element_type) not in CONVERTED_KINDS:
@@ -87,11 +76,7 @@ class DecodedValueConverter:
             return [self.to_plain(type_node.element_type, item, enclosing) for item in value]
 
         if kind == "Choice":
-            name, chosen_value = value
-            if name is None:                        # an alternative this spec's edition doesn't have
-                return [None, None]
-            members, own_name = self._members_of(type_node, _choice_members)
-            return [name, self.to_plain(members[name][0], chosen_value, own_name or enclosing)]
+            return self._choice_to_plain(type_node, value, enclosing)
 
         if kind == "BitString":
             data, number_of_bits = value            # the bits are left-aligned in the bytes
@@ -102,6 +87,27 @@ class DecodedValueConverter:
             return hexlify(value).decode("ascii")
 
         return value
+
+    def _sequence_to_plain(self, type_node, value: dict, enclosing: str) -> dict:
+        members, own_name = self._members_of(type_node, _sequence_members)
+        enclosing = own_name or enclosing
+        plain = {}
+        for name, member_value in value.items():
+            member, member_kind = members[name]
+            if member_kind not in CONVERTED_KINDS:
+                plain[name] = member_value
+            elif member_kind == "OpenType":
+                plain[name] = self._open_type_to_plain(enclosing, name, value)
+            else:
+                plain[name] = self.to_plain(member, member_value, enclosing)
+        return plain
+
+    def _choice_to_plain(self, type_node, value, enclosing: str) -> list:
+        name, chosen_value = value
+        if name is None:                            # an alternative this spec's edition doesn't have
+            return [None, None]
+        members, own_name = self._members_of(type_node, _choice_members)
+        return [name, self.to_plain(members[name][0], chosen_value, own_name or enclosing)]
 
     def _members_of(self, type_node, list_members) -> tuple[dict, str | None]:
         """({member name: (type node, kind)}, the node's own type name if it is a type of the spec)."""

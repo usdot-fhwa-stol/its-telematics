@@ -29,7 +29,8 @@ ASN_SUFFIXES = (".asn", ".asn1")
 # asn1tools has no RELATIVE-OID. UPER encodes it as its bytes with a length, as an OCTET STRING,
 # so sources that use it without defining it (SAE's 2024 files) get this definition, in memory only.
 RELATIVE_OID_STAND_IN = "RELATIVE-OID ::= [UNIVERSAL 13] IMPLICIT OCTET STRING"
-ASN_COMMENT = re.compile(r"--.*?(?:--|$)", re.M)
+# from "--" to the next "--" or the end of the line
+ASN_COMMENT = re.compile(r"--(?:[^-\n]|-(?!-))*(?:--)?")
 
 
 def _with_relative_oid(texts: list[str]) -> list[str]:

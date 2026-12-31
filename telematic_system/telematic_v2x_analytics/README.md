@@ -258,6 +258,9 @@ python -m v2x_analytics.codec <folder with the .asn files> J2735_2024.pkl --edit
 ```
 
 - The folder holds the `.asn` files as SAE ships them; nothing in them needs editing.
+- Checked with the 2024 and 2020 editions. `--edition` only labels the file: the spec holds the
+  messages of the `.asn` files it was built from, so a 2020 spec refuses a message added later
+  (an SDSM, for example).
 - The file is one line of JSON (edition, build date, `asn1tools` version, hash of the sources;
   also in `J2735Codec().info`) followed by the spec as a Python pickle.
 - It only loads under the `asn1tools` version that built it: rebuild it when `requirements.txt`
