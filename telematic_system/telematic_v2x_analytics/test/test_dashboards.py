@@ -31,6 +31,8 @@ def test_pack_becomes_a_dashboard_with_sections_and_shared_filters(tmp_path):
         ("timeseries", "C", {"w": 12, "h": 8, "x": 0, "y": 18})]
     by_site = d["panels"][2]
     assert by_site["fieldConfig"]["defaults"]["unit"] == "s"
+    assert {"matcher": {"id": "byName", "options": "site"},              # the unit is not for a tag column
+            "properties": [{"id": "unit", "value": "string"}]} in by_site["fieldConfig"]["overrides"]
     assert by_site["targets"][0]["format"] == "table"
     assert by_site["targets"][0]["rawSql"] == (
         "SELECT site FROM my_table WHERE time >= $__timeFrom AND time < $__timeTo AND source IN (${source:sqlstring})"

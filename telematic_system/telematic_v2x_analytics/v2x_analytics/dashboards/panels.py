@@ -8,7 +8,7 @@
   stackedbars  one horizontal 100 % bar per row: first column is its label, the others are ordered
                classes with one fixed colour each; `other` / `unavailable` are grey, and classes
                that are 0 in every row are hidden
-  table        the query result as it is
+  table        the query result as it is; the unit is for its numbers, not for the tag columns
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ BAR_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
 CLASS_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9"]
 REFERENCE = ("nominal", "target", "limit", "trend")
 LEGEND = {"showLegend": True, "displayMode": "list", "placement": "bottom"}
+TAG_COLUMNS = ("source", "msg_type", "site", "sender_id")     # the tags of every metric row
 
 
 def result_columns(sql: str) -> list[str]:
@@ -104,7 +105,9 @@ def stackedbars(panel: dict, columns: list[str], unit: str) -> None:
 
 
 def table(panel: dict, columns: list[str], unit: str) -> None:
-    panel["fieldConfig"] = {"defaults": {"unit": unit}, "overrides": []}
+    # a tag is text: with the unit, Grafana showed sender id 42062 as "11.7 hours"
+    panel["fieldConfig"] = {"defaults": {"unit": unit},
+                            "overrides": [_by_name(tag, unit="string") for tag in TAG_COLUMNS]}
 
 
 TYPES = {draw.__name__: draw for draw in (timeseries, stats, barchart, stackedbars, table)}
