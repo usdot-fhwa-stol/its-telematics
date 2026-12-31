@@ -106,11 +106,12 @@ def test_panel_types_use_the_result_columns(tmp_path):
 
 def test_shipped_packs_build():
     built = build_all()
-    assert {"v2x-example", "v2x-message-delivery"} <= set(built)
+    assert {"v2x-example", "v2x-message-delivery", "v2x-latency"} <= set(built)
     assert all(p["type"] == "row" or p["targets"][0]["rawSql"] for d in built.values() for p in d["panels"])
     # `multi` in dashboard.yaml: the filters with All; the others, and source everywhere, take one value
     with_all = {uid: [v["name"] for v in d["templating"]["list"] if v["includeAll"]] for uid, d in built.items()}
-    assert with_all == {"v2x-example": ["site", "msg_type"], "v2x-message-delivery": ["site", "msg_type"]}
+    assert with_all == {"v2x-example": ["site", "msg_type"], "v2x-message-delivery": ["site", "msg_type"],
+                        "v2x-latency": ["msg_type"]}
     # a series named by a '...' AS value is a reference line too
     rate = built["v2x-message-delivery"]["panels"][1]
     assert [o["matcher"]["options"] for o in rate["fieldConfig"]["overrides"]] == ["nominal"]
