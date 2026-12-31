@@ -55,7 +55,8 @@ def test_types_come_from_the_schema_not_the_value(codec):
     # two integers look like a BIT STRING [value, bits]; hex-looking text looks like an OCTET STRING
     message = {**FAKE_MESSAGE, "codes": [513, 12], "name": "cafe1234"}
     decoded = codec.decode(frame_hex(codec.spec, message))["value"][1]
-    assert decoded["codes"] == [513, 12] and decoded["name"] == "cafe1234"
+    assert decoded["codes"] == [513, 12]
+    assert decoded["name"] == "cafe1234"
 
 
 def test_unknown_message_id_is_kept_as_hex(codec):
@@ -82,7 +83,8 @@ def test_part_ii_of_a_ccm_is_decoded_by_the_ccm_table(codec):
 def test_extension_group_and_nested_message_are_converted(codec):
     message = {**FAKE_MESSAGE, "groupId": b"\xab\xcd", "child": FAKE_MESSAGE}
     decoded = codec.decode(frame_hex(codec.spec, message))["value"][1]
-    assert decoded["groupId"] == "abcd" and decoded["child"] == FAKE_MESSAGE_DECODED
+    assert decoded["groupId"] == "abcd"
+    assert decoded["child"] == FAKE_MESSAGE_DECODED
 
 
 def test_choice_alternative_from_a_newer_edition(codec):
@@ -99,16 +101,18 @@ def test_undecodable_data_raises_one_error_type(codec, data):
 
 
 def test_cut_short_frame_raises_the_decode_error(codec):
+    cut_short = frame_hex(codec.spec, FAKE_MESSAGE)[:-8]
     with pytest.raises(J2735DecodeError):
-        codec.decode(frame_hex(codec.spec, FAKE_MESSAGE)[:-8])
+        codec.decode(cut_short)
 
 
 def test_value_outside_its_range_is_refused(codec):
     # x is INTEGER (-100..100), sent in 8 bits: asn1tools encodes 120 when its own check is off
     out_of_range = {**FAKE_MESSAGE, "pos": ("xy", {"x": 120, "y": 40})}
     frame = {"messageId": 240, "value": codec.spec.encode("TestMessage00", out_of_range, check_constraints=False)}
+    encoded_frame = codec.spec.encode("MessageFrame", frame)
     with pytest.raises(J2735DecodeError, match="pos.xy.x: Expected an integer between -100 and 100, but got 120"):
-        codec.decode(codec.spec.encode("MessageFrame", frame))
+        codec.decode(encoded_frame)
 
 
 def test_data_of_another_type_is_refused(codec):
@@ -154,7 +158,8 @@ def test_sources_that_use_relative_oid_without_defining_it_are_built(tmp_path):
 @real
 def test_real_spec_decodes_a_psm():
     frame = J2735Codec().decode(REAL_PSM.read_text().strip())
-    assert frame["messageId"] == 32 and frame["value"][0] == "PersonalSafetyMessage"
+    assert frame["messageId"] == 32
+    assert frame["value"][0] == "PersonalSafetyMessage"
     assert frame["value"][1]["basicType"] == "aPEDESTRIAN"
 
 

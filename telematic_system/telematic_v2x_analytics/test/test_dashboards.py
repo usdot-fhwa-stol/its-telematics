@@ -30,7 +30,10 @@ def test_pack_becomes_a_dashboard_with_sections_and_shared_filters(tmp_path):
         ("row", "Second", {"w": 24, "h": 1, "x": 0, "y": 17}),
         ("timeseries", "C", {"w": 12, "h": 8, "x": 0, "y": 18})]
     by_site = d["panels"][2]
-    assert by_site["fieldConfig"]["defaults"]["unit"] == "s" and by_site["targets"][0]["format"] == "table"
+    assert by_site["fieldConfig"]["defaults"]["unit"] == "s"
+    assert {"matcher": {"id": "byName", "options": "site"},              # the unit is not for a tag column
+            "properties": [{"id": "unit", "value": "string"}]} in by_site["fieldConfig"]["overrides"]
+    assert by_site["targets"][0]["format"] == "table"
     assert by_site["targets"][0]["rawSql"] == (
         "SELECT site FROM my_table WHERE time >= $__timeFrom AND time < $__timeTo AND source IN (${source:sqlstring})"
         " AND site IN (${site:sqlstring}) AND msg_type IN (${msg_type:sqlstring})")
@@ -92,6 +95,10 @@ def test_panel_types_use_the_result_columns(tmp_path):
     assert [o["matcher"]["options"] for o in bars["fieldConfig"]["overrides"]][:2] == ["good", "other"]
     f.write_text("-- type: barchart\nSELECT bin AS bin, n AS messages FROM t WHERE $filters")
     assert panel(f)["options"]["xField"] == "bin"
+    for unit, decimals in (("ms", [1]), ("none", [])):               # text values are shown as written
+        f.write_text(f"-- type: stats | unit: {unit}\nSELECT a AS stat, b AS value, 1 AS ord FROM t WHERE $filters")
+        value_column = panel(f)["fieldConfig"]["overrides"][1]["properties"]
+        assert [p["value"] for p in value_column if p["id"] == "decimals"] == decimals
     f.write_text("-- type: barchart\nSELECT kind, count(*) FROM t WHERE $filters")
     with pytest.raises(ValueError, match="10_a.sql.*named with AS"):
         panel(f)

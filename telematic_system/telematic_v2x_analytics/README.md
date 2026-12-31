@@ -263,6 +263,9 @@ python -m v2x_analytics.codec <folder with the .asn files> J2735_2024.pkl --edit
 ```
 
 - The folder holds the `.asn` files as SAE ships them; nothing in them needs editing.
+- Checked with the 2024 and 2020 editions. `--edition` only labels the file: the spec holds the
+  messages of the `.asn` files it was built from, so a 2020 spec refuses a message added later
+  (an SDSM, for example).
 - The file is one line of JSON (edition, build date, `asn1tools` version, hash of the sources;
   also in `J2735Codec().info`) followed by the spec as a Python pickle.
 - It only loads under the `asn1tools` version that built it: rebuild it when `requirements.txt`
@@ -286,6 +289,8 @@ metric modules in `V2X_METRICS_MODULES` (`all`, the default, or a list of names)
   `sender_id`.
 - Sites come from `sites.yaml` in `V2X_CONFIG_DIR` (see `config/sites.example.yaml`); a sender
   that isn't listed gets `unassigned:<sender id>`. The same folder holds the compiled J2735 spec.
+  Fill in `sites.yaml` before the first run: windows that are already computed keep the old site
+  names, and a late file can then count their messages under both names.
 - Only the message types the enabled modules use are read and decoded, so `V2X_METRICS_MODULES`
   also sets how much work the service does.
 - A window that is computed again overwrites its rows: a module takes each row's time from the
@@ -325,6 +330,12 @@ with `filters: {column: Label}`.
 them through Grafana's API, with the InfluxDB datasource, into the folder "V2X Analytics" of the
 default organisation; Grafana's image and service are not changed. It publishes over changes made
 in Grafana, so save a changed dashboard as a copy.
+
+Long time ranges: InfluxDB 3 Core reads at most 432 data files in one query, which is about
+three days of a table, and less right after a first load of several days. Over that, the
+dashboard's filters come back empty and its panels show a query error. Choose a shorter range,
+or raise the limit with `INFLUXDB3_QUERY_FILE_LIMIT` on the `influxdb3-core` service (InfluxDB's
+documentation notes that a higher limit needs more memory).
 
 ## Run
 
