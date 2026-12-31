@@ -95,6 +95,10 @@ def test_panel_types_use_the_result_columns(tmp_path):
     assert [o["matcher"]["options"] for o in bars["fieldConfig"]["overrides"]][:2] == ["good", "other"]
     f.write_text("-- type: barchart\nSELECT bin AS bin, n AS messages FROM t WHERE $filters")
     assert panel(f)["options"]["xField"] == "bin"
+    for unit, decimals in (("ms", [1]), ("none", [])):               # text values are shown as written
+        f.write_text(f"-- type: stats | unit: {unit}\nSELECT a AS stat, b AS value, 1 AS ord FROM t WHERE $filters")
+        value_column = panel(f)["fieldConfig"]["overrides"][1]["properties"]
+        assert [p["value"] for p in value_column if p["id"] == "decimals"] == decimals
     f.write_text("-- type: barchart\nSELECT kind, count(*) FROM t WHERE $filters")
     with pytest.raises(ValueError, match="10_a.sql.*named with AS"):
         panel(f)

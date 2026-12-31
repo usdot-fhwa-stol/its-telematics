@@ -3,7 +3,8 @@
   timeseries   first column `time`, the others are lines; a text column gives one line per value.
                Columns, or values written as '...' AS, named nominal* / target* / limit* /
                trend* are grey dashed reference lines
-  stats        rows of `stat`, `value`, with `ord` giving their order: a small table of numbers
+  stats        rows of `stat`, `value`, with `ord` giving their order: a small table of numbers,
+               or with unit none of values written as text
   barchart     first column is the x axis, the others are bars (e.g. a histogram)
   stackedbars  one horizontal 100 % bar per row: first column is its label, the others are ordered
                classes with one fixed colour each; `other` / `unavailable` are grey, and classes
@@ -72,9 +73,11 @@ def timeseries(panel: dict, columns: list[str], unit: str) -> None:
 def stats(panel: dict, columns: list[str], unit: str) -> None:
     panel["type"] = "table"
     panel["transformations"] = [{"id": "organize", "options": {"excludeByName": {"ord": True}}}]
+    # unit none: the values are text; with decimals, Grafana showed the count 3101997 as "3101997.0"
+    decimals = {} if unit == "none" else {"decimals": 1}
     panel["fieldConfig"] = {"defaults": {"custom": {"align": "auto"}}, "overrides": [
-        _by_name("stat", displayName="Statistic", custom__width=95),
-        _by_name("value", displayName="Value", unit=unit, decimals=1, custom__align="right")]}
+        _by_name("stat", displayName="Statistic", custom__width=160),
+        _by_name("value", displayName="Value", unit=unit, **decimals, custom__align="right")]}
     panel["options"] = {"showHeader": True, "cellHeight": "md", "footer": {"show": False}}
 
 
