@@ -6,7 +6,7 @@ Table latency, one row per message, at the message's own generation time:
           latency_delta_ms  |latency - latency of the stream's previous message|, for jitter
 Generation time: SDSM sDSMTimeStamp; SPaT intersection moy + timeStamp; BSM coreData.secMark and
 PSM secMark (ms in the minute; the minute comes from the receive time, so their latency must be
-under 30 s). Percentiles and histograms are computed from these rows in the queries.
+under 30 s). Percentiles, histograms and clock drift are computed from these rows in the queries.
 """
 
 from __future__ import annotations

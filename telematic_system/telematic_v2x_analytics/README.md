@@ -302,6 +302,9 @@ metric modules in `V2X_METRICS_MODULES` (`all`, the default, or a list of names)
 | `message_rate` | `message_rate` | messages and bytes per second per sender; rates, silences, message size and throughput are computed from it in queries |
 | `latency` | `latency` | per message: receive time minus the message's own timestamp, and its change from the sender's previous message (SDSM, SPaT, BSM, PSM) |
 
+The receive time is stamped by the ODE host, so latency and clock drift are relative to that
+host's clock: keep it synced (the ODE host on AWS is synced with the Amazon Time Sync Service).
+
 **Adding a metric**: copy `v2x_analytics/metrics/modules/example/` to a new folder, as its
 docstring describes. Nothing else changes: every folder in `modules/` is found by its `name`.
 
@@ -324,7 +327,8 @@ dashboard gets, with the datasource, default range and layout, from
 A pack can let some filters take several values and All with `multi: [site, msg_type]` in its
 `dashboard.yaml` (Message delivery: sites and message types, one line per message type; Latency:
 message types, aggregated for the site), and add filters of its own on tag columns of its table
-with `filters: {column: Label}`.
+with `filters: {column: Label}`. Panels that share steps of a query keep them in one file whose
+name starts with `_` (not a panel) and take it in with `$include(_file.sql)`.
 
 `v2x_dashboards` runs once at each start of the stack. It builds the dashboards and publishes
 them through Grafana's API, with the InfluxDB datasource, into the folder "V2X Analytics" of the
@@ -354,6 +358,7 @@ leave it out of the command if it is already up.
 ```bash
 cd telematic_system/telematic_v2x_analytics
 pip install -r requirements.txt pytest
+pip install datafusion pyarrow numpy   # for the clock drift test, which is skipped without them
 python -m pytest
 python test/profile_ingest.py   # msg/s, download concurrency and hot spots on synthetic data
 python test/profile_codec.py <ODE sink .json.gz files>   # decode msg/s per message type; needs V2X_J2735_SPEC

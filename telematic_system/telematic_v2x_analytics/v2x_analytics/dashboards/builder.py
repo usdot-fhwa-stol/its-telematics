@@ -14,7 +14,8 @@ A panel file may start with a settings comment; each setting is optional:
 `type` is one of the panel types in panels.py, `unit` a Grafana unit, `w` a width out of 24.
 In the SQL, $filters stands for the dashboard's time range and its Source, Site and Message type
 filters; $site_filters leaves the message type out, for tables that hold one type's results.
-Both include the pack's own filters.
+Both include the pack's own filters. $include(_steps.sql) stands for the text of that file in the
+panel's folder, for steps that panels share; a file whose name starts with _ is not a panel.
 What dashboards share (filters, datasource, time range, refresh, layout) is set here only.
 """
 
@@ -61,6 +62,8 @@ def panel(path: Path, pack_filters=()) -> dict:
         if unknown := set(given) - set(settings):
             raise ValueError(f"{path}: unknown panel settings {sorted(unknown)}; known: {sorted(settings)}")
         settings.update(given)
+    sql = re.sub(r"\$include\(([\w.]+)\)",
+                 lambda match: (path.parent / match[1]).read_text(encoding="utf-8-sig").strip(), sql)
     panel_type = settings["type"]
     if panel_type not in panels.TYPES:
         raise ValueError(f"{path}: unknown panel type {panel_type!r}; known: {sorted(panels.TYPES)}")
@@ -122,7 +125,7 @@ def dashboard(pack: Path) -> dict:
     for section in sorted(folder for folder in pack.iterdir() if folder.is_dir()):
         x = 24                                       # a section starts on a new line
         place({"type": "row", "title": _title(section), "collapsed": False, "gridPos": {"w": 24, "h": 1}})
-        for panel_file in sorted(section.glob("*.sql")):
+        for panel_file in sorted(section.glob("[!_]*.sql")):
             place(panel(panel_file, pack_filters))
     multi = pack_settings.get("multi") or []
     if unknown := set(multi) - set(FILTERS):

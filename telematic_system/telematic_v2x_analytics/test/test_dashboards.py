@@ -47,6 +47,15 @@ def test_pack_becomes_a_dashboard_with_sections_and_shared_filters(tmp_path):
     assert all("FROM my_table" in v["query"]["query"] for v in d["templating"]["list"])
 
 
+def test_panels_can_share_steps_with_include(tmp_path):
+    d = dashboard(pack(tmp_path, {
+        "10_a/_steps.sql": "steps AS (SELECT time, n FROM my_table WHERE $filters)",
+        "10_a/10_first.sql": "WITH\n$include(_steps.sql)\nSELECT time AS time, n AS n FROM steps"}))
+    assert [p["title"] for p in d["panels"]] == ["A", "First"]                   # _steps.sql is not a panel
+    assert d["panels"][1]["targets"][0]["rawSql"].startswith(
+        "WITH\nsteps AS (SELECT time, n FROM my_table WHERE time >= $__timeFrom")
+
+
 def test_pack_can_add_its_own_filters(tmp_path):
     pack(tmp_path, {"10_VRUs/10_a.sql": "SELECT time, n FROM my_table WHERE $site_filters"})
     (tmp_path / "dashboard.yaml").write_text("title: My metric\ntable: my_table\nfilters: {kind: Object subtype}\n")
