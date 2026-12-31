@@ -25,7 +25,8 @@ stretch_range AS (
 SELECT
   display_floor.time                                                       AS time,
   display_floor.latency_floor                                              AS latency_floor,
-  line.level + line.drift * (to_unixtime(display_floor.time) - line.x0)    AS trend
+  CASE WHEN display_floor.latency_floor IS NOT NULL                        -- no trend where there is no data
+       THEN line.level + line.drift * (to_unixtime(display_floor.time) - line.x0) END AS trend
 FROM display_floor
 LEFT JOIN stretch_range AS line
   ON (line.stretch = 0 OR to_unixtime(display_floor.time) >= line.x_from)
