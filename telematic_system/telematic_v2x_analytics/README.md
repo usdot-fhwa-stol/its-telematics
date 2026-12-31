@@ -329,6 +329,12 @@ them through Grafana's API, with the InfluxDB datasource, into the folder "V2X A
 default organisation; Grafana's image and service are not changed. It publishes over changes made
 in Grafana, so save a changed dashboard as a copy.
 
+Long time ranges: InfluxDB 3 Core reads at most 432 data files in one query, which is about
+three days of a table, and less right after a first load of several days. Over that, the
+dashboard's filters come back empty and its panels show a query error. Choose a shorter range,
+or raise the limit with `INFLUXDB3_QUERY_FILE_LIMIT` on the `influxdb3-core` service (InfluxDB's
+documentation notes that a higher limit needs more memory).
+
 ## Run
 
 ```bash
