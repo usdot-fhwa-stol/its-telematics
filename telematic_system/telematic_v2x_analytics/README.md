@@ -302,6 +302,9 @@ metric modules in `V2X_METRICS_MODULES` (`all`, the default, or a list of names)
 | `message_rate` | `message_rate` | messages and bytes per second per sender; rates, silences, message size and throughput are computed from it in queries |
 | `latency` | `latency` | per message: receive time minus the message's own timestamp, and its change from the sender's previous message (SDSM, SPaT, BSM, PSM) |
 
+The receive time is stamped by the ODE host, so latency and clock drift are relative to that
+host's clock: keep it synced (the ODE host on AWS is synced with the Amazon Time Sync Service).
+
 **Adding a metric**: copy `v2x_analytics/metrics/modules/example/` to a new folder, as its
 docstring describes. Nothing else changes: every folder in `modules/` is found by its `name`.
 
