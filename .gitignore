@@ -35,3 +35,5 @@ deployment/targets/on-premise/inventory.ini
 J2735_*.pkl
 # the made-up test schemas are ours
 !telematic_system/telematic_v2x_analytics/test/data/**/*.asn
+# the site registry of a deployment
+telematic_system/telematic_v2x_analytics/config/sites.yaml

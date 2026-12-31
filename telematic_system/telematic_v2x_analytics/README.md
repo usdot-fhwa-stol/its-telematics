@@ -1,7 +1,7 @@
 # V2X Analytics
 
-Ingests V2X messages (SPaT, MAP, TIM, BSM, PSM, SDSM) into InfluxDB 3 for analysis. Optional: runs
-under the `v2x_analytics` compose profile, which also starts InfluxDB 3 Core.
+Ingests V2X messages (SPaT, MAP, TIM, BSM, PSM, SDSM) into InfluxDB 3 and computes metrics from
+them. Optional: runs under the `v2x_analytics` compose profile, which also starts InfluxDB 3 Core.
 
 ## Data flow
 
@@ -11,6 +11,7 @@ flowchart LR
 
     subgraph v2x["v2x_analytics profile (optional)"]
         ingest["v2x_ingest"]
+        metrics["v2x_metrics"]
     end
 
     subgraph telematics["ITS Telematics (existing)"]
@@ -26,6 +27,8 @@ flowchart LR
 
     s3 -- "V2X message files" --> ingest
     ingest -- "raw messages" --> influx3
+    influx3 -- "raw messages" --> metrics
+    metrics -- "metrics" --> influx3
     rsu -- "RSU data" --> influx3
     units --> messaging --> influx --> grafana
     web -- "users, events" --> mysql
@@ -97,6 +100,9 @@ v2x_analytics/
     convert.py       turns asn1tools' decoded values into that plain data
     message_ids.py   which message type each messageId stands for
     spec.py          builds and loads the compiled J2735 spec file (python -m v2x_analytics.codec)
+  metrics/           metrics service (python -m v2x_analytics.metrics)
+    framework.py     reads raw messages, decodes them and runs the metric modules
+    modules/         one folder per metric module
   common/            shared by every service
     config.py        settings from the environment
     influx.py        InfluxDB 3 client and batched writer
@@ -263,11 +269,41 @@ python -m v2x_analytics.codec <folder with the .asn files> J2735_2024.pkl --edit
   read-only, and set `V2X_J2735_SPEC_SHA256` to the `file_sha256` the build prints: the file is
   then refused, before any of the pickle is read, if it has changed.
 
+## Metrics service (`v2x_metrics`)
+
+Computes metrics from the raw messages and writes them to the `v2x_metrics` database, one table
+per metric. It reads the raw messages in 5-minute windows, decodes them in
+`V2X_METRICS_WORKERS` processes, drops repeats, gives each message a site and passes it to the
+metric modules in `V2X_METRICS_MODULES` (`all`, the default, or a list of names).
+
+- The first run computes the whole raw retention. After that a window is computed again only
+  when it has new raw rows (live data, a late file, a backfill); table `metrics_progress` holds
+  the row count each window had, so there are no state files. It also holds which modules (and
+  module versions) computed the window, so enabling a metric computes the retention for it.
+- Every metric row has the tags `source`, `msg_type`, `site` and, where the message has one,
+  `sender_id`.
+- Sites come from `sites.yaml` in `V2X_CONFIG_DIR` (see `config/sites.example.yaml`); a sender
+  that isn't listed gets `unassigned:<sender id>`. The same folder holds the compiled J2735 spec.
+  Fill in `sites.yaml` before the first run: windows that are already computed keep the old site
+  names, and a late file can then count their messages under both names.
+- Only the message types the enabled modules use are read and decoded, so `V2X_METRICS_MODULES`
+  also sets how much work the service does.
+- A window that is computed again overwrites its rows: a module takes each row's time from the
+  messages, so the same messages always give the same rows.
+
+| Module | Table | Result |
+|---|---|---|
+| `example` | `example` | messages per minute, per source, type and site; the template for new metrics |
+| `message_rate` | `message_rate` | messages and bytes per second per sender; rates, silences, message size and throughput are computed from it in queries |
+
+**Adding a metric**: copy `v2x_analytics/metrics/modules/example/` to a new folder, as its
+docstring describes. Nothing else changes: every folder in `modules/` is found by its `name`.
+
 ## Run
 
 ```bash
 # in telematic_system/, with the settings in .env (see sample.env, "V2X Analytics")
-docker compose --profile v2x_analytics up -d influxdb3-core v2x_ingest
+docker compose --profile v2x_analytics up -d influxdb3-core v2x_ingest v2x_metrics
 docker logs -f v2x_ingest
 ```
 
@@ -279,6 +315,7 @@ pip install -r requirements.txt pytest
 python -m pytest
 python test/profile_ingest.py   # msg/s, download concurrency and hot spots on synthetic data
 python test/profile_codec.py <ODE sink .json.gz files>   # decode msg/s per message type; needs V2X_J2735_SPEC
+python test/profile_metrics.py <ODE sink .json.gz files> # metrics service: time per window, decode workers
 ```
 
 The codec tests use a stand-in ASN.1 module (`test/data/codec/fake_j2735.asn`); two more run on

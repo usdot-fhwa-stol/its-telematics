@@ -1,0 +1,6 @@
+# Site registry for the metrics service: copy to sites.yaml in the folder V2X_CONFIG_DIR points to.
+# `ids` are the ids the senders at a site use: SDSM RSU sourceID (hex), SPaT / MAP intersection id.
+# Quote them, so an id like 0012 or 4e55 isn't read as a number. A sender that isn't listed gets
+# the site "unassigned:<id>".
+- site: Main St & 1st St
+  ids: ["12345678", "1000"]
