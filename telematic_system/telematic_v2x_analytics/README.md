@@ -284,6 +284,8 @@ metric modules in `V2X_METRICS_MODULES` (`all`, the default, or a list of names)
   `sender_id`.
 - Sites come from `sites.yaml` in `V2X_CONFIG_DIR` (see `config/sites.example.yaml`); a sender
   that isn't listed gets `unassigned:<sender id>`. The same folder holds the compiled J2735 spec.
+  Fill in `sites.yaml` before the first run: windows that are already computed keep the old site
+  names, and a late file can then count their messages under both names.
 - Only the message types the enabled modules use are read and decoded, so `V2X_METRICS_MODULES`
   also sets how much work the service does.
 - A window that is computed again overwrites its rows: a module takes each row's time from the
