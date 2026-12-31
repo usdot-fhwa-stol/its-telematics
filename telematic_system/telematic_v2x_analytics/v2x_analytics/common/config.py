@@ -35,6 +35,16 @@ def influx_token() -> str:
         return text
 
 
+def j2735_spec_path() -> str:
+    """The compiled J2735 spec file (see codec/spec.py)."""
+    return os.environ.get("V2X_J2735_SPEC") or "/j2735/J2735_2024.pkl"
+
+
+def j2735_spec_sha256() -> str:
+    """Expected SHA-256 of the spec file; empty = not checked."""
+    return os.environ.get("V2X_J2735_SPEC_SHA256", "").strip().lower()
+
+
 def _list(name: str, default: str) -> list[str]:
     """Comma list, upper-cased; repeats dropped (a repeated type would run twice on one progress file)."""
     return list(dict.fromkeys(v.strip().upper() for v in os.environ.get(name, default).split(",") if v.strip()))
