@@ -146,7 +146,8 @@ def test_window_is_not_marked_done_when_its_rows_are_rejected():
     influx.out.flush = lambda: setattr(influx.out, "rejected_batches", 1)
     with pytest.raises(RuntimeError, match="rejected"):
         runner.cycle(NOW)
-    assert not influx.out.table("metrics_progress") and W0 not in runner.processed_rows
+    assert not influx.out.table("metrics_progress")
+    assert W0 not in runner.processed_rows
 
 
 def test_restart_continues_from_saved_progress():
@@ -178,7 +179,8 @@ def test_module_gets_only_its_message_types():
             got.extend(m.msg_type for m in msgs)
 
     make_runner(FakeInflux([(W0, "ode", "SPAT", "spat"), (W0 + 1, "ode", "SDSM", "sdsm")]), mods=[OnlySdsm]).cycle(NOW)
-    assert got == ["SDSM"] and modules.get(["only_sdsm"]) == [OnlySdsm]
+    assert got == ["SDSM"]
+    assert modules.get(["only_sdsm"]) == [OnlySdsm]
     del MetricModule.registry["only_sdsm"]
 
 
@@ -191,7 +193,8 @@ def test_only_the_message_types_the_modules_use_are_read_and_decoded():
 
     influx = FakeInflux([(W0, "ode", "SPAT", "spat"), (W0 + 1, "ode", "SDSM", "sdsm")])
     runner = make_runner(influx, mods=[OnlySdsm])
-    assert runner.cycle(NOW)["messages"] == 1 and runner.decoder.decoded == ["sdsm"]
+    assert runner.cycle(NOW)["messages"] == 1
+    assert runner.decoder.decoded == ["sdsm"]
     influx.raw.append((W0 + 2, "ode", "SPAT", "spat"))              # a type no module uses: nothing to compute
     assert runner.cycle(NOW)["windows"] == 0
     assert make_runner(influx, mods=[OnlySdsm, ExampleModule]).msg_types is None      # example uses every type
@@ -217,13 +220,15 @@ class FakeRunner:
 def test_failed_pass_is_retried_and_reported_with_once():
     stop = threading.Event()
     runner = FakeRunner(stop, RuntimeError("InfluxDB down"), {"windows": 1})
-    assert run(runner, 0, False, stop) is False and runner.passes == 2      # logged, then the next pass
+    assert run(runner, 0, False, stop) is False
+    assert runner.passes == 2      # logged, then the next pass
     assert run(FakeRunner(threading.Event(), RuntimeError("InfluxDB down")), 0, True, threading.Event()) is True
 
 
 def test_auth_error_stops_the_service():
     runner = FakeRunner(threading.Event(), InfluxAuthError("401"), {"windows": 0})
-    assert run(runner, 0, False, threading.Event()) is True and runner.passes == 1    # no retry
+    assert run(runner, 0, False, threading.Event()) is True
+    assert runner.passes == 1    # no retry
 
 
 def test_unknown_module_name_lists_the_available_ones():
@@ -238,9 +243,12 @@ def test_sites_from_registry_and_fallback(tmp_path):
     sites = Sites(str(f))
     assert sites.site(sender_id("SDSM", SDSM["value"][1])) == sites.site(sender_id("SPAT", SPAT["value"][1])) \
         == "Main St & 1st St"
-    assert sites.site("77") == "unassigned:77" and sites.site(None) == "unassigned"
-    assert sender_id("BSM", {"coreData": {"id": "aa"}}) == "aa" and sender_id("PSM", {"id": "bb"}) == "bb"
-    assert sender_id("MAP", {}) is None and sender_id("TIM", {}) is None
+    assert sites.site("77") == "unassigned:77"
+    assert sites.site(None) == "unassigned"
+    assert sender_id("BSM", {"coreData": {"id": "aa"}}) == "aa"
+    assert sender_id("PSM", {"id": "bb"}) == "bb"
+    assert sender_id("MAP", {}) is None
+    assert sender_id("TIM", {}) is None
 
 
 def test_decoder_workers_give_the_same_result_in_order(tmp_path, monkeypatch):
@@ -253,4 +261,5 @@ def test_decoder_workers_give_the_same_result_in_order(tmp_path, monkeypatch):
     frames = decoder.decode(payloads)
     decoder.close()
     assert [f["value"][1]["count"] for f in frames[:-1]] == [i % 100 for i in range(PARALLEL_MIN_PAYLOADS)]
-    assert frames[-1] is None and Decoder(1).decode(payloads[:3] + ["zz"])[-1] is None
+    assert frames[-1] is None
+    assert Decoder(1).decode(payloads[:3] + ["zz"])[-1] is None

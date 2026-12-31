@@ -79,4 +79,6 @@ def test_message_without_a_usable_timestamp_is_skipped():
 
 def test_same_messages_give_the_same_rows():
     msgs = [sdsm(T0 + 300, 100, offsets=(100,)), sdsm(T0 + 420, 200, msg_cnt=2), spat(T0 + 700, 100), bsm(T0 + 50, 0)]
-    assert rows(msgs) == rows(msgs) and len(rows(msgs)) == 4
+    first, again = rows(msgs), rows(msgs)
+    assert first == again
+    assert len(first) == 4

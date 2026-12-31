@@ -69,7 +69,7 @@ def panel(path: Path, pack_filters=()) -> dict:
         raise ValueError(f"{path}: unknown panel type {panel_type!r}; known: {sorted(panels.TYPES)}")
     # Grafana's browser side takes / ... / on a line for a regular expression and escapes a variable
     # inside it (\2000), which only fails in the browser, not through the API.
-    if re.search(r"/.*\$__interval_ms.*/", sql):
+    if any("$__interval_ms" in line.partition("/")[2].rpartition("/")[0] for line in sql.splitlines()):
         raise ValueError(f"{path}: $__interval_ms between two '/' on a line breaks in the browser; "
                          "use a / (b * c)")
     if "$filters" not in sql and "$site_filters" not in sql:

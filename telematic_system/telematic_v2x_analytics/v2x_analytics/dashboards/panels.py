@@ -3,12 +3,13 @@
   timeseries   first column `time`, the others are lines; a text column gives one line per value.
                Columns, or values written as '...' AS, named nominal* / target* / limit* /
                trend* are grey dashed reference lines
-  stats        rows of `stat`, `value`, with `ord` giving their order: a small table of numbers
+  stats        rows of `stat`, `value`, with `ord` giving their order: a small table of numbers,
+               or with unit none of values written as text
   barchart     first column is the x axis, the others are bars (e.g. a histogram)
   stackedbars  one horizontal 100 % bar per row: first column is its label, the others are ordered
                classes with one fixed colour each; `other` / `unavailable` are grey, and classes
                that are 0 in every row are hidden
-  table        the query result as it is
+  table        the query result as it is; the unit is for its numbers, not for the tag columns
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ BAR_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
 CLASS_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9"]
 REFERENCE = ("nominal", "target", "limit", "trend")
 LEGEND = {"showLegend": True, "displayMode": "list", "placement": "bottom"}
+TAG_COLUMNS = ("source", "msg_type", "site", "sender_id")     # the tags of every metric row
 
 
 def result_columns(sql: str) -> list[str]:
@@ -71,9 +73,11 @@ def timeseries(panel: dict, columns: list[str], unit: str) -> None:
 def stats(panel: dict, columns: list[str], unit: str) -> None:
     panel["type"] = "table"
     panel["transformations"] = [{"id": "organize", "options": {"excludeByName": {"ord": True}}}]
+    # unit none: the values are text; with decimals, Grafana showed the count 3101997 as "3101997.0"
+    decimals = {} if unit == "none" else {"decimals": 1}
     panel["fieldConfig"] = {"defaults": {"custom": {"align": "auto"}}, "overrides": [
-        _by_name("stat", displayName="Statistic", custom__width=95),
-        _by_name("value", displayName="Value", unit=unit, decimals=1, custom__align="right")]}
+        _by_name("stat", displayName="Statistic", custom__width=160),
+        _by_name("value", displayName="Value", unit=unit, **decimals, custom__align="right")]}
     panel["options"] = {"showHeader": True, "cellHeight": "md", "footer": {"show": False}}
 
 
@@ -104,7 +108,9 @@ def stackedbars(panel: dict, columns: list[str], unit: str) -> None:
 
 
 def table(panel: dict, columns: list[str], unit: str) -> None:
-    panel["fieldConfig"] = {"defaults": {"unit": unit}, "overrides": []}
+    # a tag is text: with the unit, Grafana showed sender id 42062 as "11.7 hours"
+    panel["fieldConfig"] = {"defaults": {"unit": unit},
+                            "overrides": [_by_name(tag, unit="string") for tag in TAG_COLUMNS]}
 
 
 TYPES = {draw.__name__: draw for draw in (timeseries, stats, barchart, stackedbars, table)}
